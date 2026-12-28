@@ -1,0 +1,52 @@
+# Omni
+
+Omni is a guitar and bass pedal whose sound comes from a Config that you can replace while you play. This repository holds the pedal's core, in C++ that will also run on a Daisy Seed3, and a PC command that plays a recording through it.
+
+## Build
+
+You need g++ 9 or later, make and Python 3. On Windows, run these in WSL.
+
+```sh
+make            # core library, tests and build/omni-render
+make test       # tests, and a check that the core never allocates
+make sanitize   # tests and a short fuzz run under AddressSanitizer and UBSan
+make fuzz       # 5 million fuzz inputs under the same sanitizers
+make tsan       # tests under ThreadSanitizer
+make size       # size of the core
+make clean
+```
+
+## Hear a Config
+
+```sh
+python3 tools/make_riff.py build/riff.wav
+build/omni-render examples/crunchy-echo.json build/riff.wav build/out.wav
+```
+
+To hear one Config change to another 4 seconds in:
+
+```sh
+build/omni-render examples/crunchy-echo.json build/riff.wav build/out.wav \
+    --then examples/thick-lead.json 4
+```
+
+`--strength 0.5` blends half clean sound with half of the Config's sound.
+
+The input can be 16 or 24-bit PCM or 32-bit float, mono or stereo, at 44.1 or 48 kHz. The output is 48 kHz mono 24-bit, 2 seconds longer than the input so that echoes ring out.
+
+The output passes through the loudness cap, as on the pedal. A recording that is much hotter than an instrument signal comes out quieter.
+
+The processor costs that decide whether a Config fits are placeholders. They say nothing about speed on the Seed3.
+
+## Config reference
+
+See [Config in the design](docs/design.md#config). Examples are in `examples/`.
+
+## Layout of the code
+
+| Path | Contents |
+|---|---|
+| `core/` | Parser, Effects, chain, loudness cap and engine. No heap, exceptions or platform headers |
+| `pc/` | WAV files and `omni-render` |
+| `tests/` | Test runner and parser fuzzer |
+| `tools/` | Riff generator, and the generator of the drive's filter |
