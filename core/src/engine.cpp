@@ -28,6 +28,17 @@ bool reads_back(const Chain& chain, const Config& config) {
 
 }  // namespace
 
+std::string_view describe(LoadResult result) {
+  switch (result) {
+    case LoadResult::kAccepted: return "the Config was accepted";
+    case LoadResult::kTooMuchProcessor: return "needs more processor than is allowed";
+    case LoadResult::kTooMuchMemory: return "needs more delay memory than there is";
+    case LoadResult::kMismatch: return "the built chain does not match the Config";
+    case LoadResult::kBusy: return "still changing";
+  }
+  return "unknown error";
+}
+
 Engine::Engine(DelayMemory memory, const PlatformCosts& costs)
     : costs_(costs),
       memory_{{memory.data, memory.frames / 2},

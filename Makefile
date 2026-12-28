@@ -11,7 +11,8 @@ TSAN := -fsanitize=thread -g -O1
 CORE_SRC := $(wildcard core/src/*.cpp)
 PC_LIB_SRC := $(filter-out pc/render.cpp,$(wildcard pc/*.cpp))
 TEST_SRC := $(filter-out tests/fuzz_config.cpp,$(wildcard tests/*.cpp))
-HEADERS := $(wildcard core/include/omni/*.hpp core/include/omni/*.h pc/*.hpp tests/*.hpp)
+HEADERS := $(wildcard core/include/omni/*.hpp core/include/omni/*.h core/src/*.hpp pc/*.hpp \
+	tests/*.hpp)
 
 FUZZ_ITERS ?= 5000000
 FUZZ_SEED ?= 1

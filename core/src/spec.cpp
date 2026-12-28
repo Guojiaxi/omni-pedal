@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "omni/config.hpp"
 
 namespace omni {
@@ -28,6 +30,23 @@ constexpr EffectSpec kSpecs[kEffectTypeCount] = {
 }  // namespace
 
 const EffectSpec& spec(EffectType type) { return kSpecs[static_cast<std::size_t>(type)]; }
+
+bool in_range(const EffectConfig& effect, std::size_t param) {
+  const ParamSpec& rule = spec(effect.type).params[param];
+  const bool fixed = rule.limited_by == ParamSpec::kFixedRange;
+  const float max = fixed ? rule.max : effect.values[rule.limited_by];
+  const float min = fixed ? rule.min : -max;
+  const float value = effect.values[param];
+  // Written so that a value that is not a number fails.
+  return value >= min && value <= max;
+}
+
+bool valid_name(std::string_view name) {
+  if (name.empty() || name.size() > OMNI_CONFIG_MAX_NAME_LENGTH) return false;
+  return std::all_of(name.begin(), name.end(), [](char c) {
+    return c >= OMNI_ASCII_FIRST_PRINTABLE && c <= OMNI_ASCII_LAST_PRINTABLE;
+  });
+}
 
 std::string_view describe(ConfigError error) {
   switch (error) {

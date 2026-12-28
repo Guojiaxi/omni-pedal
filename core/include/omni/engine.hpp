@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 #include "omni/chain.hpp"
 #include "omni/config.hpp"
@@ -25,6 +26,9 @@ enum class LoadResult : std::uint8_t {
   kMismatch = 3,
   kBusy = 4,
 };
+
+// A short sentence for the screen or a Link reply.
+std::string_view describe(LoadResult result);
 
 // Runs the active Config and changes to a new one without interrupting the sound.
 //

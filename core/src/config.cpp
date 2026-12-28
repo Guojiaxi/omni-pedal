@@ -301,14 +301,10 @@ class Parser {
     const std::size_t offset = pos_;
     Text text;
     if (!string(text)) return false;
-    bool printable = !text.unmatchable && text.size > 0;
-    for (std::size_t i = 0; i < text.size; ++i) {
-      printable = printable && text.data[i] >= OMNI_ASCII_FIRST_PRINTABLE &&
-                  text.data[i] <= OMNI_ASCII_LAST_PRINTABLE;
-      config_.name[i] = text.data[i];
-    }
+    for (std::size_t i = 0; i < text.size; ++i) config_.name[i] = text.data[i];
     config_.name[text.size] = '\0';
-    return printable || fail(ConfigError::kBadName, offset);
+    const bool valid = !text.unmatchable && valid_name({text.data, text.size});
+    return valid || fail(ConfigError::kBadName, offset);
   }
 
   bool effects() {
@@ -442,11 +438,9 @@ class Parser {
       for (std::size_t p = 0; p < s.param_count; ++p) {
         const ParamSpec& param = s.params[p];
         if ((param.limited_by != ParamSpec::kFixedRange) != narrowed) continue;
-        const float max = narrowed ? effect.values[param.limited_by] : param.max;
-        const float min = narrowed ? -max : param.min;
         const Member& m = *members.find(param.key);
-        const float value = m.number.value;
-        if (value < min || value > max || (min >= 0.0F && m.number.negative)) {
+        // A number below zero that rounded to zero is still below zero.
+        if (!in_range(effect, p) || (param.min >= 0.0F && m.number.negative)) {
           key_ = param.key;
           return fail(ConfigError::kOutOfRange, m.value_offset);
         }

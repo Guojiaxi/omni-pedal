@@ -151,6 +151,7 @@
 // ---------------------------------------------------------------------------
 #define OMNI_CONFIG_SIZE_CEILING 320
 #define OMNI_ENGINE_SIZE_CEILING (6 * 1024)
+#define OMNI_CONTROL_SIZE_CEILING (11 * 1024)
 
 // ---------------------------------------------------------------------------
 // 11. PC tool: rendering
@@ -233,14 +234,37 @@
 #define OMNI_MESSAGE_STALL_MS 1000  // A message that pauses for longer is damaged.
 #define OMNI_CRC32_POLYNOMIAL 0xEDB88320U
 
+// Sizes in bytes of the fixed fields.
+#define OMNI_WORD_BYTES 4  // A float, a sequence number, a checksum.
+#define OMNI_HALF_BYTES 2
+#define OMNI_STATUS_HEADER_BYTES 2
+#define OMNI_REJECTION_HEADER_BYTES 5
+#define OMNI_REJECTION_NO_EFFECT 0xFF
+
+// Status flags
+#define OMNI_STATUS_ACTIVE 0x01U
+#define OMNI_STATUS_SAVED 0x02U
+#define OMNI_STATUS_ENGAGED 0x04U
+#define OMNI_STATUS_NINE_VOLTS 0x08U
+
 // Version, Layout, name length and Effect count, then the longest name and the
 // most Effects with the most parameters.
 #define OMNI_RECORD_MAX_BYTES \
   (4 + OMNI_CONFIG_MAX_NAME_LENGTH + OMNI_CONFIG_MAX_EFFECTS * (2 + 4 * OMNI_EFFECT_MAX_PARAMS))
 #define OMNI_REPLY_MAX_BYTES (OMNI_MESSAGE_OVERHEAD_BYTES + 2 + OMNI_RECORD_MAX_BYTES)
 
+#define OMNI_REPLY_BUFFER_BYTES (2 * OMNI_REPLY_MAX_BYTES)
+
 #define OMNI_MAX_LINKS 2  // Each needs a 4 KB buffer.
+// The most that one call of Control::poll takes from each Link.
+#define OMNI_LINK_BYTES_PER_POLL 256
 
 #define OMNI_SAVE_SLOTS 2
-// Marker, sequence number, record length and checksum around a Config record.
-#define OMNI_SAVE_SLOT_BYTES (4 + 4 + 2 + OMNI_RECORD_MAX_BYTES + OMNI_MESSAGE_CRC_BYTES)
+#define OMNI_SAVE_MARKER {0x4F, 0x4D, 0x53, 0x56}
+#define OMNI_SAVE_MARKER_BYTES 4
+// Marker, sequence number and record length come before the record.
+#define OMNI_SAVE_HEADER_BYTES (OMNI_SAVE_MARKER_BYTES + OMNI_WORD_BYTES + OMNI_HALF_BYTES)
+#define OMNI_SAVE_SLOT_BYTES \
+  (OMNI_SAVE_HEADER_BYTES + OMNI_RECORD_MAX_BYTES + OMNI_MESSAGE_CRC_BYTES)
+#define OMNI_SAVE_SEQUENCE_HALF 0x80000000U  // Half of all sequence numbers.
+#define OMNI_ERASED_BYTE 0xFF                // What erased flash reads as.

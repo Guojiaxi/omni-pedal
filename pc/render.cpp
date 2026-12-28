@@ -77,19 +77,10 @@ bool parse_number(const char* text, double low, double high, double& out) {
 }
 
 bool start(omni::Engine& engine, const omni::Config& config) {
-  switch (engine.load(config)) {
-    case omni::LoadResult::kAccepted: return true;
-    case omni::LoadResult::kBusy: std::fprintf(stderr, "%s: still changing\n", config.name); break;
-    case omni::LoadResult::kTooMuchProcessor:
-      std::fprintf(stderr, "%s: needs more processor than is allowed\n", config.name);
-      break;
-    case omni::LoadResult::kTooMuchMemory:
-      std::fprintf(stderr, "%s: needs more delay memory than there is\n", config.name);
-      break;
-    case omni::LoadResult::kMismatch:
-      std::fprintf(stderr, "%s: the built chain does not read back\n", config.name);
-      break;
-  }
+  const omni::LoadResult result = engine.load(config);
+  if (result == omni::LoadResult::kAccepted) return true;
+  const auto message = omni::describe(result);
+  std::fprintf(stderr, "%s: %.*s\n", config.name, static_cast<int>(message.size()), message.data());
   return false;
 }
 

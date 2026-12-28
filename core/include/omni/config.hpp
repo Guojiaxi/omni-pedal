@@ -88,6 +88,13 @@ struct ConfigFault {
   explicit operator bool() const { return error != ConfigError::kNone; }
 };
 
+// The range rule for one value of an Effect: the fixed range, or the range that
+// `limited_by` narrows it to. False for anything that is not a finite number.
+bool in_range(const EffectConfig& effect, std::size_t param);
+
+// 1 to OMNI_CONFIG_MAX_NAME_LENGTH printable ASCII characters.
+bool valid_name(std::string_view name);
+
 // Checks the text against every rule in docs/design.md, "Config". Writes `out`
 // only on success. Safe for any input: no recursion, no heap, no reads outside
 // `text`.
