@@ -1,0 +1,30 @@
+#!/bin/sh
+# Blocks a commit whose code breaks the coding standard. It checks the files as
+# staged, which can differ from the ones on disk.
+# Turn it on with `make hooks`. Skip it once with `git commit --no-verify`.
+
+if git diff --cached --quiet -- core pc tests tools Makefile .clang-tidy .clang-format; then
+  exit 0
+fi
+
+copy=build/pre-commit
+log=build/pre-commit.log
+rm -rf "$copy"
+git checkout-index --all --prefix="$copy/" || exit 1
+
+check="make -s lint-tools && ln -s ../../.tools $copy/.tools && make -s -C $copy lint"
+if [ "$(uname -s)" = Linux ]; then
+  sh -c "$check" > "$log" 2>&1
+else
+  MSYS_NO_PATHCONV=1 wsl.exe -- sh -c "$check" > "$log" 2>&1
+fi
+result=$?
+# Name the real files, not the copies.
+sed "s|[^ ]*$copy/||g" "$log"
+rm -rf "$copy" "$log"
+
+if [ $result -ne 0 ]; then
+  echo "pre-commit: the staged code breaks the coding standard, so nothing was committed." >&2
+  echo "pre-commit: 'make format' fixes the layout. Then stage the changes and try again." >&2
+  exit 1
+fi

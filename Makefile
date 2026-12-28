@@ -25,7 +25,7 @@ LINT_SRC := $(CORE_SRC) $(wildcard pc/*.cpp tests/*.cpp)
 # drive_fir.hpp is generated.
 FORMAT_SRC := $(LINT_SRC) $(filter-out %/drive_fir.hpp,$(HEADERS))
 
-.PHONY: all test check check-symbols sanitize tsan fuzz lint lint-tools format size clean
+.PHONY: all test check check-symbols sanitize tsan fuzz lint lint-tools format hooks size clean
 
 all: $(LIB) $(BUILD)/tests $(if $(wildcard pc/render.cpp),$(BUILD)/omni-render)
 
@@ -89,6 +89,10 @@ lint-tools:
 # Rewrites the layout to match .clang-format.
 format: lint-tools
 	$(FORMAT) -i $(FORMAT_SRC)
+
+# Runs lint before every commit in this clone.
+hooks:
+	git config core.hooksPath .githooks
 
 # Everything to pass before a commit.
 check: lint test sanitize

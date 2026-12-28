@@ -15,6 +15,7 @@ make tsan       # tests under ThreadSanitizer
 make size       # size of the core
 make lint       # check the code against the coding standard
 make format     # rewrite the layout to match it
+make hooks      # run lint before every commit, once per clone
 make check      # lint, test and sanitize: run this before a commit
 make clean
 ```
@@ -26,6 +27,8 @@ make clean
 - `.clang-tidy` holds the rules, with a reason beside each one that is off. `pc/` and `tests/` relax a few more.
 - `.clang-format` holds the layout, which is Google's with lines of up to 100 characters.
 - The first run downloads both tools, at fixed versions, into `.tools/`. They need 64-bit x86 Linux, such as WSL.
+
+`make hooks` turns on a Git hook that checks the staged code and stops a commit that breaks the standard. Commits that touch no code skip the check.
 
 To allow one exception, put `// NOLINTNEXTLINE(rule-name)` above the line, with the reason.
 
