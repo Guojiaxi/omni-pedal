@@ -324,6 +324,10 @@ int simulate(const Options& options) {
   }
 
   std::thread audio(play, std::ref(engine));
+  // An Upload during the crossfade into the saved Config would be answered Busy.
+  while (engine.changing() && !g_stop.load()) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
   std::printf("ready: press Ctrl+C to stop\n");
   const Clock::time_point start = Clock::now();
   while (!g_stop.load()) {

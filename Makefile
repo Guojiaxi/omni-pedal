@@ -12,11 +12,14 @@ CORE_SRC := $(wildcard core/src/*.cpp)
 # Each of these has a main(). The rest of pc/ is shared with the tests.
 PC_MAIN := pc/render.cpp pc/omni.cpp pc/omni_sim.cpp
 PC_LIB_SRC := $(filter-out $(PC_MAIN),$(wildcard pc/*.cpp))
-TEST_SRC := $(filter-out tests/fuzz_config.cpp,$(wildcard tests/*.cpp))
+FUZZ_SRC := $(wildcard tests/fuzz_*.cpp)
+TEST_SRC := $(filter-out $(FUZZ_SRC),$(wildcard tests/*.cpp))
 HEADERS := $(wildcard core/include/omni/*.hpp core/include/omni/*.h core/src/*.hpp pc/*.hpp \
 	tests/*.hpp)
 
 FUZZ_ITERS ?= 5000000
+# Message inputs in the short run: each is a whole stream of messages.
+SHORT_MESSAGE_ITERS := 50000
 FUZZ_SEED ?= 1
 
 LIB := $(BUILD)/libomni.a
@@ -28,7 +31,7 @@ LINT_SRC := $(CORE_SRC) $(wildcard pc/*.cpp tests/*.cpp)
 # drive_fir.hpp is generated.
 FORMAT_SRC := $(LINT_SRC) $(filter-out %/drive_fir.hpp,$(HEADERS))
 
-.PHONY: all test check check-symbols sanitize tsan fuzz lint lint-tools format hooks size clean
+.PHONY: all test e2e check check-symbols sanitize tsan fuzz lint lint-tools format hooks size clean
 
 PROGRAMS := $(BUILD)/omni-render $(BUILD)/omni $(BUILD)/omni-sim
 
@@ -66,20 +69,33 @@ check-symbols: $(LIB)
 test: $(BUILD)/tests check-symbols
 	$(BUILD)/tests
 
+# omni against omni-sim, as a user would run them.
+e2e: $(PROGRAMS)
+	$(PYTHON) tests/upload_e2e.py $(BUILD)
+
 $(BUILD)/san/tests: $(TEST_SRC) $(PC_LIB_SRC) $(CORE_SRC) $(HEADERS)
 	@mkdir -p $(@D)
 	$(CXX) $(HOST_FLAGS) $(SAN) $(TEST_SRC) $(PC_LIB_SRC) $(CORE_SRC) -o $@
 
-$(BUILD)/san/fuzz_config: tests/fuzz_config.cpp $(CORE_SRC) $(HEADERS)
+$(BUILD)/san/fuzz_%: tests/fuzz_%.cpp $(CORE_SRC) $(HEADERS)
 	@mkdir -p $(@D)
-	$(CXX) $(HOST_FLAGS) $(SAN) tests/fuzz_config.cpp $(CORE_SRC) -o $@
+	$(CXX) $(HOST_FLAGS) $(SAN) $< $(CORE_SRC) -o $@
 
-sanitize: $(BUILD)/san/tests $(BUILD)/san/fuzz_config
+FUZZERS := $(FUZZ_SRC:tests/%.cpp=$(BUILD)/san/%)
+
+sanitize: $(BUILD)/san/tests $(FUZZERS)
 	$(BUILD)/san/tests
 	$(BUILD)/san/fuzz_config 200000 $(FUZZ_SEED)
+	$(BUILD)/san/fuzz_message $(SHORT_MESSAGE_ITERS) $(FUZZ_SEED)
 
-fuzz: $(BUILD)/san/fuzz_config
-	$(BUILD)/san/fuzz_config $(FUZZ_ITERS) $(FUZZ_SEED)
+# Both fuzzers at once, each to its own log.
+fuzz: $(FUZZERS)
+	@$(BUILD)/san/fuzz_config $(FUZZ_ITERS) $(FUZZ_SEED) > $(BUILD)/fuzz_config.log 2>&1 & \
+	  config=$$!; \
+	  $(BUILD)/san/fuzz_message $(FUZZ_ITERS) $(FUZZ_SEED) > $(BUILD)/fuzz_message.log 2>&1; \
+	  message=$$?; wait $$config; config=$$?; \
+	  cat $(BUILD)/fuzz_config.log $(BUILD)/fuzz_message.log; \
+	  test $$config = 0 && test $$message = 0
 
 # setarch -R: ThreadSanitizer cannot map its shadow memory under WSL's address randomisation.
 tsan: $(TEST_SRC) $(PC_LIB_SRC) $(CORE_SRC) $(HEADERS)
@@ -106,7 +122,7 @@ hooks:
 	git config core.hooksPath .githooks
 
 # Everything to pass before a commit.
-check: lint test sanitize
+check: lint test sanitize e2e
 
 size: $(LIB)
 	size -t $(LIB)
