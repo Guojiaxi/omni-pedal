@@ -97,6 +97,7 @@ The Platform supplies the cost of each Effect as a table. The Seed3's table is m
 
 ## Messages
 
+- The exact bytes are in [messages.md](messages.md).
 - Each message has a start marker, protocol version, type, message ID, length, contents and CRC-32 checksum.
 - Omni handles one Upload at a time and replies when it has finished. The reply repeats the message ID, so that a late reply is not mistaken for the answer to a newer Upload.
 
@@ -105,7 +106,7 @@ The Platform supplies the cost of each Effect as a table. The Seed3's table is m
 | Saved | The Config is active and saved | Active values |
 | Not saved | The Config is active, but saving failed | Active values |
 | Rejected | The Config is too large or failed a check, and nothing changed | The reason |
-| Damaged | The message failed its checksum or stalled for more than 1 second, and nothing changed | The reason |
+| Damaged | The message failed its checksum or stalled for more than 1 second, and nothing changed | Which of the two |
 | Busy | Another Upload is still being handled, and nothing changed | |
 | Status | The answer to `omni status` | See below |
 

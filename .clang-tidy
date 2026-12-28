@@ -33,6 +33,8 @@ Checks:
   - '-readability-identifier-length'
   # An (in, out) pair of buffers is usual in signal processing.
   - '-bugprone-easily-swappable-parameters'
+  # The classes that hold one cannot be copied, and a reference is never null.
+  - '-cppcoreguidelines-avoid-const-or-ref-data-members'
   # Matters of taste, or already covered by clang-format.
   - '-cppcoreguidelines-avoid-do-while'
   - '-modernize-use-trailing-return-type'

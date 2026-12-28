@@ -6,6 +6,7 @@
 //    4. Text                   10. Memory ceilings
 //    5. Playing                11. PC tool: rendering
 //    6. Drive                  12. PC tool: WAV files
+//                              13. Messages and saving
 //
 // Ranges and limits are part of the design: change docs/design.md with them.
 // Tests spell out their expected values instead of using these, so that a wrong
@@ -215,3 +216,31 @@
 // What omni-render writes
 #define OMNI_WAV_OUT_BITS 24
 #define OMNI_WAV_OUT_BYTES (OMNI_WAV_OUT_BITS / 8)
+
+// ---------------------------------------------------------------------------
+// 13. Messages and saving
+// ---------------------------------------------------------------------------
+// The format is in docs/messages.md. Changing it needs a new protocol or record
+// version.
+#define OMNI_PROTOCOL_VERSION 1
+#define OMNI_RECORD_VERSION 1
+#define OMNI_MESSAGE_MARKER {0xF5, 0x4F, 0x4D, 0xF6}
+#define OMNI_MESSAGE_MARKER_BYTES 4
+#define OMNI_MESSAGE_HEADER_BYTES 6  // After the marker: version, type, ID, length.
+#define OMNI_MESSAGE_CRC_BYTES 4
+#define OMNI_MESSAGE_OVERHEAD_BYTES \
+  (OMNI_MESSAGE_MARKER_BYTES + OMNI_MESSAGE_HEADER_BYTES + OMNI_MESSAGE_CRC_BYTES)
+#define OMNI_MESSAGE_STALL_MS 1000  // A message that pauses for longer is damaged.
+#define OMNI_CRC32_POLYNOMIAL 0xEDB88320U
+
+// Version, Layout, name length and Effect count, then the longest name and the
+// most Effects with the most parameters.
+#define OMNI_RECORD_MAX_BYTES \
+  (4 + OMNI_CONFIG_MAX_NAME_LENGTH + OMNI_CONFIG_MAX_EFFECTS * (2 + 4 * OMNI_EFFECT_MAX_PARAMS))
+#define OMNI_REPLY_MAX_BYTES (OMNI_MESSAGE_OVERHEAD_BYTES + 2 + OMNI_RECORD_MAX_BYTES)
+
+#define OMNI_MAX_LINKS 2  // Each needs a 4 KB buffer.
+
+#define OMNI_SAVE_SLOTS 2
+// Marker, sequence number, record length and checksum around a Config record.
+#define OMNI_SAVE_SLOT_BYTES (4 + 4 + 2 + OMNI_RECORD_MAX_BYTES + OMNI_MESSAGE_CRC_BYTES)

@@ -8,7 +8,8 @@
 
 namespace omni {
 
-enum class EffectType : std::uint8_t { kDrive, kEq, kDelay };
+// Travels over Links and is saved: see docs/messages.md. Never renumber it.
+enum class EffectType : std::uint8_t { kDrive = 0, kEq = 1, kDelay = 2 };
 inline constexpr std::size_t kEffectTypeCount = 3;
 
 // Indices into EffectConfig::values, in the same order as the EffectSpec.
@@ -47,7 +48,8 @@ struct EffectConfig {
   float values[OMNI_EFFECT_MAX_PARAMS];
 };
 
-enum class LayoutId : std::uint8_t { kStandard };
+// Travels over Links and is saved: see docs/messages.md. Never renumber it.
+enum class LayoutId : std::uint8_t { kStandard = 0 };
 
 struct Config {
   char name[OMNI_CONFIG_MAX_NAME_LENGTH + 1];
@@ -56,22 +58,23 @@ struct Config {
   EffectConfig effects[OMNI_CONFIG_MAX_EFFECTS];
 };
 
+// Travels over Links: see docs/messages.md. Never renumber it.
 enum class ConfigError : std::uint8_t {
-  kNone,
-  kTooLarge,
-  kSyntax,
-  kTrailingData,
-  kWrongType,
-  kUnknownKey,
-  kRepeatedKey,
-  kMissingKey,
-  kUnsupportedVersion,
-  kBadName,
-  kUnknownLayout,
-  kUnknownEffect,
-  kNoEffects,
-  kTooManyEffects,
-  kOutOfRange,
+  kNone = 0,
+  kTooLarge = 1,
+  kSyntax = 2,
+  kTrailingData = 3,
+  kWrongType = 4,
+  kUnknownKey = 5,
+  kRepeatedKey = 6,
+  kMissingKey = 7,
+  kUnsupportedVersion = 8,
+  kBadName = 9,
+  kUnknownLayout = 10,
+  kUnknownEffect = 11,
+  kNoEffects = 12,
+  kTooManyEffects = 13,
+  kOutOfRange = 14,
 };
 
 struct ConfigFault {

@@ -17,12 +17,13 @@ struct PlatformCosts {
   float limit_per_chain;
 };
 
+// Travels over Links, as a rejection: see docs/messages.md. Never renumber it.
 enum class LoadResult : std::uint8_t {
-  kAccepted,
-  kBusy,
-  kTooMuchProcessor,
-  kTooMuchMemory,
-  kMismatch,
+  kAccepted = 0,
+  kTooMuchProcessor = 1,
+  kTooMuchMemory = 2,
+  kMismatch = 3,
+  kBusy = 4,
 };
 
 // Runs the active Config and changes to a new one without interrupting the sound.
