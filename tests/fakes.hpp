@@ -4,8 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 
 #include "bytes.hpp"
+#include "omni/control.hpp"
 #include "omni/saves.hpp"
 
 // Two slots that keep their contents between Saves objects, as flash does over a
@@ -41,5 +43,28 @@ struct FakeMemory final : omni::SaveMemory {
     done += count;
     if (done < end) return Progress::kWorking;
     return fail_writes ? Progress::kFailed : Progress::kDone;
+  }
+};
+
+// A Link whose two directions are just buffers.
+struct FakeLink final : omni::Link {
+  std::deque<std::uint8_t> in;    // Waiting for Omni to read.
+  Bytes out;                      // What Omni has written.
+  std::size_t accept = SIZE_MAX;  // The most that one write() takes.
+
+  void send(const Bytes& bytes) { in.insert(in.end(), bytes.begin(), bytes.end()); }
+
+  std::size_t read(std::uint8_t* to, std::size_t capacity) override {
+    std::size_t count = 0;
+    while (count < capacity && !in.empty()) {
+      to[count++] = in.front();
+      in.pop_front();
+    }
+    return count;
+  }
+  std::size_t write(const std::uint8_t* from, std::size_t size) override {
+    const std::size_t count = std::min(size, accept);
+    out.insert(out.end(), from, from + count);
+    return count;
   }
 };

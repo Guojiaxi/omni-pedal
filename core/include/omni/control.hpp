@@ -53,10 +53,16 @@ class Control {
   struct Port {
     Link* link = nullptr;
     MessageReader reader;
-    std::uint8_t reply[OMNI_REPLY_MAX_BYTES] = {};
+    // Room for an Upload's result behind a reply that is still going out.
+    std::uint8_t reply[OMNI_REPLY_BUFFER_BYTES] = {};
     std::size_t reply_size = 0;
     std::size_t reply_sent = 0;
   };
+
+  // Takes the Upload in progress to its reply.
+  void advance_upload();
+  void handle(std::size_t port_index, MessageReader::Event event, Panel panel);
+  void upload(std::size_t port_index, const Message& message);
 
   Engine& engine_;
   Saves saves_;
