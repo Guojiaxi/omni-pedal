@@ -38,32 +38,30 @@ double eq_gain_db(const EffectConfig& config, double hz) {
 }  // namespace
 
 TEST(drive_is_twelve_frames_late) {
-  omni::Drive drive;
-  CHECK(drive.latency() == 12);
+  CHECK(omni::Drive::kLatencyFrames == 12);
   std::vector<float> impulse(480, 0.0F);
   impulse[100] = 1e-4F;
   const auto out = through_drive(drive_config(0.0F, 1.0F, 0.0F), impulse);
-  const auto peak = std::max_element(out.begin(), out.end(), [](float a, float b) {
-    return std::fabs(a) < std::fabs(b);
-  });
+  const auto peak = std::max_element(out.begin(), out.end(),
+                                     [](float a, float b) { return std::fabs(a) < std::fabs(b); });
   CHECK(peak - out.begin() == 112);
 }
 
 TEST(drive_gain_is_even_db_steps_to_40) {
-  for (float gain : {0.0F, 0.25F, 0.5F, 1.0F}) {
+  for (const float gain : {0.0F, 0.25F, 0.5F, 1.0F}) {
     CHECK(std::fabs(drive_gain_db(drive_config(gain, 1.0F, 0.0F), 200.0) -
                     40.0 * static_cast<double>(gain)) < 0.1);
   }
 }
 
 TEST(drive_level_scales_the_output) {
-  for (float level : {-24.0F, -6.0F, 12.0F}) {
+  for (const float level : {-24.0F, -6.0F, 12.0F}) {
     CHECK(std::fabs(drive_gain_db(drive_config(0.0F, 1.0F, level), 200.0) -
                     static_cast<double>(level)) < 0.1);
   }
   const auto loud = through_drive(drive_config(1.0F, 0.5F, 0.0F), sine(200.0, 0.5, 4800));
   const auto soft = through_drive(drive_config(1.0F, 0.5F, -12.0F), sine(200.0, 0.5, 4800));
-  const float ratio = static_cast<float>(std::pow(10.0, -12.0 / 20.0));
+  const auto ratio = static_cast<float>(std::pow(10.0, -12.0 / 20.0));
   for (std::size_t n = 0; n < loud.size(); ++n) CHECK(std::fabs(soft[n] - ratio * loud[n]) < 1e-5F);
 }
 
@@ -104,7 +102,7 @@ TEST(drive_aliasing_report) {
     }
     return db(worst / amplitude_at(y, 5000.0, 4800, 4800));
   };
-  for (int top : {23, 16}) {
+  for (const int top : {23, 16}) {
     int here = 0;
     int there = 0;
     const double with = worst_alias(out, top, here);
@@ -118,8 +116,7 @@ TEST(drive_aliasing_report) {
 }
 
 TEST(eq_bands_give_their_configured_db) {
-  const EffectConfig config{EffectType::kEq,
-                            {24.0F, 200.0F, -6.0F, 1000.0F, 4.0F, 6000.0F, 5.0F}};
+  const EffectConfig config{EffectType::kEq, {24.0F, 200.0F, -6.0F, 1000.0F, 4.0F, 6000.0F, 5.0F}};
   CHECK(std::fabs(eq_gain_db(config, 20.0) + 6.0) < 0.5);
   CHECK(std::fabs(eq_gain_db(config, 1000.0) - 4.0) < 0.5);
   CHECK(std::fabs(eq_gain_db(config, 20000.0) - 5.0) < 0.5);
@@ -144,7 +141,8 @@ TEST(delay_echoes_fall_by_feedback) {
     float expected = 0.0F;
     if (n == 0) expected = 0.6F;
     if (n > 0 && n % 1200 == 0) {
-      expected = 0.4F * std::pow(0.5F, static_cast<float>(n / 1200 - 1));
+      const std::size_t echo = n / 1200;
+      expected = 0.4F * std::pow(0.5F, static_cast<float>(echo - 1));
     }
     CHECK(std::fabs(out[n] - expected) < 1e-6F);
   }
@@ -157,7 +155,7 @@ TEST(delay_reset_leaves_no_old_echo) {
   delay.configure({EffectType::kDelay, {100.0F, 0.95F, 1.0F}}, {memory.data(), memory.size()});
   run(delay, std::vector<float>(10000, 0.5F));
   delay.reset();
-  for (float y : run(delay, std::vector<float>(20000, 0.0F))) CHECK(y == 0.0F);
+  for (const float y : run(delay, std::vector<float>(20000, 0.0F))) CHECK(y == 0.0F);
 }
 
 TEST(chain_reports_latency_and_reads_back) {

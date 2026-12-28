@@ -13,7 +13,8 @@ inline constexpr double kRate = 48000.0;
 inline std::vector<float> sine(double hz, double amplitude, std::size_t frames) {
   std::vector<float> out(frames);
   for (std::size_t n = 0; n < frames; ++n) {
-    out[n] = static_cast<float>(amplitude * std::sin(2.0 * kPi * hz * static_cast<double>(n) / kRate));
+    out[n] =
+        static_cast<float>(amplitude * std::sin(2.0 * kPi * hz * static_cast<double>(n) / kRate));
   }
   return out;
 }

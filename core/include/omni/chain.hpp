@@ -26,9 +26,9 @@ class Chain {
   void process(const float* in, float* out, const float* strength, std::size_t frames);
   void reset();
 
-  std::size_t latency() const { return latency_; }
-  std::size_t effect_count() const { return count_; }
-  EffectConfig effect(std::size_t index) const;
+  [[nodiscard]] std::size_t latency() const { return latency_; }
+  [[nodiscard]] std::size_t effect_count() const { return count_; }
+  [[nodiscard]] EffectConfig effect(std::size_t index) const;
 
  private:
   using Stage = std::variant<Drive, Eq, Delay>;

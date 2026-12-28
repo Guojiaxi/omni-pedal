@@ -17,8 +17,7 @@ class Drive {
   void configure(const EffectConfig& config);
   void process(float* block, std::size_t frames);
   void reset();
-  EffectConfig config() const;
-  std::size_t latency() const { return kLatencyFrames; }
+  [[nodiscard]] EffectConfig config() const;
 
  private:
   static constexpr std::size_t kUpHistory = (OMNI_DRIVE_FIR_TAPS - 1) / OMNI_DRIVE_OVERSAMPLE;

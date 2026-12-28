@@ -7,6 +7,7 @@
 
 namespace omni {
 
+// NOLINTNEXTLINE(readability-magic-numbers)
 static_assert(OMNI_DRIVE_FIR_TAPS == 49, "rerun tools/gen_fir.py");
 
 inline constexpr float kDriveFir[OMNI_DRIVE_FIR_TAPS] = {

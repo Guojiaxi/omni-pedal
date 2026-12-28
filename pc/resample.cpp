@@ -14,10 +14,10 @@ std::vector<float> resample(const std::vector<float>& in, std::uint32_t from, st
   std::vector<float> out(static_cast<std::size_t>(static_cast<double>(in.size()) / step));
   for (std::size_t n = 0; n < out.size(); ++n) {
     const double time = static_cast<double>(n) * step;
-    const long centre = static_cast<long>(time);
+    const auto centre = static_cast<std::int64_t>(time);
     double sum = 0.0;
     double weight = 0.0;
-    for (long k = centre - OMNI_PC_RESAMPLE_HALF_WIDTH + 1;
+    for (std::int64_t k = centre - OMNI_PC_RESAMPLE_HALF_WIDTH + 1;
          k <= centre + OMNI_PC_RESAMPLE_HALF_WIDTH; ++k) {
       const double x = time - static_cast<double>(k);
       const double angle = kPi * cutoff * x;
@@ -27,7 +27,7 @@ std::vector<float> resample(const std::vector<float>& in, std::uint32_t from, st
                             OMNI_PC_BLACKMAN_A2 * std::cos(2.0 * phase);
       const double tap = sinc * window;
       weight += tap;
-      if (k >= 0 && k < static_cast<long>(in.size())) {
+      if (k >= 0 && k < static_cast<std::int64_t>(in.size())) {
         sum += tap * static_cast<double>(in[static_cast<std::size_t>(k)]);
       }
     }

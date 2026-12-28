@@ -12,11 +12,15 @@ enum class EffectType : std::uint8_t { kDrive, kEq, kDelay };
 inline constexpr std::size_t kEffectTypeCount = 3;
 
 // Indices into EffectConfig::values, in the same order as the EffectSpec.
-namespace drive { enum Param : std::uint8_t { kGain, kTone, kLevelDb, kCount }; }
+namespace drive {
+enum Param : std::uint8_t { kGain, kTone, kLevelDb, kCount };
+}
 namespace eq {
 enum Param : std::uint8_t { kLimitDb, kLowHz, kLowDb, kMidHz, kMidDb, kHighHz, kHighDb, kCount };
 }
-namespace delay { enum Param : std::uint8_t { kTimeMs, kFeedback, kMix, kCount }; }
+namespace delay {
+enum Param : std::uint8_t { kTimeMs, kFeedback, kMix, kCount };
+}
 
 struct ParamSpec {
   static constexpr std::int8_t kFixedRange = -1;
@@ -74,9 +78,9 @@ struct ConfigFault {
   static constexpr std::int8_t kNoEffect = -1;
 
   ConfigError error = ConfigError::kNone;
-  std::uint16_t offset = 0;         // Byte in the text where the fault was found.
-  std::int8_t effect = kNoEffect;   // Position in the chain, from 0.
-  std::string_view key = {};        // Known key at fault. Never points into the text.
+  std::uint16_t offset = 0;        // Byte in the text where the fault was found.
+  std::int8_t effect = kNoEffect;  // Position in the chain, from 0.
+  std::string_view key;            // Known key at fault. Never points into the text.
 
   explicit operator bool() const { return error != ConfigError::kNone; }
 };

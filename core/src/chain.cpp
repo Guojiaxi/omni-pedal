@@ -37,9 +37,7 @@ void Chain::configure(const Config& config, DelayMemory memory) {
         stages_[i].emplace<Drive>().configure(effect);
         latency_ += Drive::kLatencyFrames;
         break;
-      case EffectType::kEq:
-        stages_[i].emplace<Eq>().configure(effect);
-        break;
+      case EffectType::kEq: stages_[i].emplace<Eq>().configure(effect); break;
       case EffectType::kDelay: {
         const std::size_t frames = Delay::frames_for(effect);
         stages_[i].emplace<Delay>().configure(effect, {memory.data, frames});

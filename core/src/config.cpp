@@ -1,5 +1,7 @@
 #include "omni/config.hpp"
 
+#include <algorithm>
+
 namespace omni {
 namespace {
 
@@ -9,13 +11,13 @@ static_assert(sizeof(Config) <= OMNI_CONFIG_SIZE_CEILING,
 static_assert(OMNI_CONFIG_VERSION == 1, "Number::is_one is how the parser checks the version");
 
 constexpr std::string_view kTopKeys[] = {"version", "name", "layout", "effects"};
-enum TopKey { kVersion, kName, kLayout, kEffects, kTopKeyCount };
+enum TopKey : std::uint8_t { kVersion, kName, kLayout, kEffects, kTopKeyCount };
 constexpr std::string_view kTypeKey = "type";
 
 // A decoded JSON string. Nothing the schema accepts is longer than a name or
 // holds a byte above OMNI_ASCII_LAST, so anything else is only marked as unmatchable.
 struct Text {
-  char data[OMNI_CONFIG_MAX_NAME_LENGTH];
+  char data[OMNI_CONFIG_MAX_NAME_LENGTH] = {};
   std::uint8_t size = 0;
   bool unmatchable = false;
 
@@ -26,15 +28,45 @@ struct Text {
       data[size++] = static_cast<char>(code);
     }
   }
-  bool is(std::string_view other) const {
+  [[nodiscard]] bool is(std::string_view other) const {
     return !unmatchable && std::string_view(data, size) == other;
   }
 };
 
 struct Number {
-  float value;
-  bool negative;  // Below zero, even if `value` rounded to zero.
-  bool is_one;    // Exactly 1, judged on the decimal digits.
+  float value = 0.0F;
+  bool negative = false;  // Below zero, even if `value` rounded to zero.
+  bool is_one = false;    // Exactly 1, judged on the decimal digits.
+};
+
+// The digits of a number as written: mantissa * 10^exponent.
+struct Decimal {
+  std::uint64_t mantissa = 0;
+  int digits = 0;  // In the mantissa.
+  int exponent = 0;
+  bool dropped = false;  // Nonzero digits did not fit in the mantissa.
+
+  void push(char c, bool fraction) {
+    const auto digit = static_cast<std::uint64_t>(c - '0');
+    if (digits == OMNI_NUMBER_KEPT_DIGITS) {
+      dropped = dropped || digit != 0;
+      if (!fraction) ++exponent;
+      return;
+    }
+    mantissa = mantissa * 10 + digit;
+    if (mantissa != 0) ++digits;
+    if (fraction) --exponent;
+  }
+
+  [[nodiscard]] bool is_one() const {
+    std::uint64_t rest = mantissa;
+    int power = exponent;
+    while (rest != 0 && rest % 10 == 0) {
+      rest /= 10;
+      ++power;
+    }
+    return !dropped && rest == 1 && power == 0;
+  }
 };
 
 bool is_digit(char c) { return c >= '0' && c <= '9'; }
@@ -46,16 +78,16 @@ int hex_value(char c) {
   return -1;
 }
 
-// mantissa * 10^exponent. Each power used is exact in a double, so the few
-// roundings here are far smaller than one float ulp.
-float scale(std::uint64_t mantissa, int digits, int exponent) {
-  if (mantissa == 0 || exponent + digits < OMNI_NUMBER_MIN_MAGNITUDE) return 0.0F;
-  if (exponent + digits > OMNI_NUMBER_MAX_MAGNITUDE) return OMNI_NUMBER_HUGE;
-  double value = static_cast<double>(mantissa);
+// Each power of ten used is exact in a double, so the few roundings here are
+// far smaller than one float ulp.
+float to_float(const Decimal& decimal) {
+  const int magnitude = decimal.exponent + decimal.digits;
+  if (decimal.mantissa == 0 || magnitude < OMNI_NUMBER_MIN_MAGNITUDE) return 0.0F;
+  if (magnitude > OMNI_NUMBER_MAX_MAGNITUDE) return OMNI_NUMBER_HUGE;
+  auto value = static_cast<double>(decimal.mantissa);
+  int exponent = decimal.exponent;
   while (exponent != 0) {
-    const int step = exponent > OMNI_NUMBER_EXACT_POWER    ? OMNI_NUMBER_EXACT_POWER
-                     : exponent < -OMNI_NUMBER_EXACT_POWER ? -OMNI_NUMBER_EXACT_POWER
-                                                           : exponent;
+    const int step = std::clamp(exponent, -OMNI_NUMBER_EXACT_POWER, OMNI_NUMBER_EXACT_POWER);
     double power = 1.0;
     for (int i = 0; i < (step < 0 ? -step : step); ++i) power *= 10.0;
     value = step < 0 ? value / power : value * power;
@@ -87,8 +119,8 @@ class Parser {
   }
   bool syntax() { return fail(ConfigError::kSyntax, pos_); }
 
-  bool at(char c) const { return pos_ < text_.size() && text_[pos_] == c; }
-  bool at_digit() const { return pos_ < text_.size() && is_digit(text_[pos_]); }
+  [[nodiscard]] bool at(char c) const { return pos_ < text_.size() && text_[pos_] == c; }
+  [[nodiscard]] bool at_digit() const { return pos_ < text_.size() && is_digit(text_[pos_]); }
   void skip_space() {
     while (at(' ') || at('\t') || at('\n') || at('\r')) ++pos_;
   }
@@ -105,7 +137,7 @@ class Parser {
     if (at('"') || at('{') || at('[') || at('-') || at_digit()) {
       return fail(ConfigError::kWrongType, pos_);
     }
-    for (std::string_view literal : {"true", "false", "null"}) {
+    for (const std::string_view literal : {"true", "false", "null"}) {
       if (text_.substr(pos_, literal.size()) == literal) {
         return fail(ConfigError::kWrongType, pos_);
       }
@@ -138,7 +170,9 @@ class Parser {
     if (pos_ >= text_.size()) return syntax();
     const char c = text_[pos_++];
     switch (c) {
-      case '"': case '\\': case '/': out.push(static_cast<unsigned char>(c)); return true;
+      case '"':
+      case '\\':
+      case '/': out.push(static_cast<unsigned char>(c)); return true;
       case 'b': out.push('\b'); return true;
       case 'f': out.push('\f'); return true;
       case 'n': out.push('\n'); return true;
@@ -165,53 +199,37 @@ class Parser {
     if (minus) ++pos_;
     if (!at_digit()) return syntax();
 
-    std::uint64_t mantissa = 0;
-    int digits = 0;
-    int exponent = 0;
-    bool dropped = false;
-    const auto take = [&](bool fraction) {
-      const auto digit = static_cast<std::uint64_t>(text_[pos_++] - '0');
-      if (digits == OMNI_NUMBER_KEPT_DIGITS) {
-        dropped = dropped || digit != 0;
-        if (!fraction) ++exponent;
-        return;
-      }
-      mantissa = mantissa * 10 + digit;
-      if (mantissa != 0) ++digits;
-      if (fraction) --exponent;
-    };
-
+    Decimal decimal;
     if (at('0')) {
       ++pos_;
     } else {
-      while (at_digit()) take(false);
+      while (at_digit()) decimal.push(text_[pos_++], false);
     }
     if (at('.')) {
       ++pos_;
       if (!at_digit()) return syntax();
-      while (at_digit()) take(true);
+      while (at_digit()) decimal.push(text_[pos_++], true);
     }
-    if (at('e') || at('E')) {
-      ++pos_;
-      const bool down = at('-');
-      if (at('-') || at('+')) ++pos_;
-      if (!at_digit()) return syntax();
-      int power = 0;
-      while (at_digit()) {
-        if (power < OMNI_NUMBER_EXPONENT_STOP) power = power * 10 + (text_[pos_] - '0');
-        ++pos_;
-      }
-      exponent += down ? -power : power;
-    }
+    if ((at('e') || at('E')) && !exponent(decimal)) return false;
 
-    const float magnitude = scale(mantissa, digits, exponent);
+    const float magnitude = to_float(decimal);
     out.value = minus ? -magnitude : magnitude;
-    out.negative = minus && mantissa != 0;
-    while (mantissa != 0 && mantissa % 10 == 0) {
-      mantissa /= 10;
-      ++exponent;
+    out.negative = minus && decimal.mantissa != 0;
+    out.is_one = !minus && decimal.is_one();
+    return true;
+  }
+
+  bool exponent(Decimal& decimal) {
+    ++pos_;
+    const bool down = at('-');
+    if (at('-') || at('+')) ++pos_;
+    if (!at_digit()) return syntax();
+    int power = 0;
+    while (at_digit()) {
+      if (power < OMNI_NUMBER_EXPONENT_STOP) power = power * 10 + (text_[pos_] - '0');
+      ++pos_;
     }
-    out.is_one = !minus && !dropped && mantissa == 1 && exponent == 0;
+    decimal.exponent += down ? -power : power;
     return true;
   }
 
@@ -243,11 +261,11 @@ class Parser {
     unsigned seen = 0;
     std::size_t closing = 0;
     const auto member = [&](const Text& key, std::size_t key_offset) {
-      int id = 0;
+      unsigned id = 0;
       while (id < kTopKeyCount && !key.is(kTopKeys[id])) ++id;
       if (id == kTopKeyCount) return fail(ConfigError::kUnknownKey, key_offset);
       key_ = kTopKeys[id];
-      if (seen & (1U << id)) return fail(ConfigError::kRepeatedKey, key_offset);
+      if ((seen & (1U << id)) != 0) return fail(ConfigError::kRepeatedKey, key_offset);
       seen |= 1U << id;
       const std::size_t value_offset = pos_;
       switch (static_cast<TopKey>(id)) {
@@ -269,8 +287,8 @@ class Parser {
       return false;
     };
     if (!object(member, closing)) return false;
-    for (int id = 0; id < kTopKeyCount; ++id) {
-      if (!(seen & (1U << id))) {
+    for (unsigned id = 0; id < kTopKeyCount; ++id) {
+      if ((seen & (1U << id)) == 0) {
         key_ = kTopKeys[id];
         return fail(ConfigError::kMissingKey, closing);
       }
@@ -318,10 +336,22 @@ class Parser {
   struct Member {
     std::string_view key;
     Number number;
-    std::uint16_t key_offset;
-    std::uint16_t value_offset;
+    std::uint16_t key_offset = 0;
+    std::uint16_t value_offset = 0;
   };
-  static constexpr std::size_t kMaxMembers = kEffectTypeCount * OMNI_EFFECT_MAX_PARAMS;
+  struct Members {
+    // Repeated keys are refused, so there are never more than the distinct ones.
+    Member list[kEffectTypeCount * OMNI_EFFECT_MAX_PARAMS];
+    std::size_t count = 0;
+    bool has_type = false;
+
+    [[nodiscard]] const Member* find(std::string_view key) const {
+      for (std::size_t i = 0; i < count; ++i) {
+        if (list[i].key == key) return &list[i];
+      }
+      return nullptr;
+    }
+  };
 
   static std::string_view known_param(const Text& key) {
     for (std::size_t t = 0; t < kEffectTypeCount; ++t) {
@@ -333,80 +363,88 @@ class Parser {
     return {};
   }
 
-  static const Member* find(const Member* members, std::size_t count, std::string_view key) {
-    for (std::size_t i = 0; i < count; ++i) {
-      if (members[i].key == key) return &members[i];
+  static bool has_param(const EffectSpec& s, std::string_view key) {
+    for (std::size_t p = 0; p < s.param_count; ++p) {
+      if (s.params[p].key == key) return true;
     }
-    return nullptr;
+    return false;
   }
 
   bool effect(EffectConfig& out) {
-    Member members[kMaxMembers];
-    std::size_t count = 0;
-    bool has_type = false;
+    Members members;
     std::size_t closing = 0;
     const auto member = [&](const Text& key, std::size_t key_offset) {
-      if (key.is(kTypeKey)) {
-        key_ = kTypeKey;
-        if (has_type) return fail(ConfigError::kRepeatedKey, key_offset);
-        has_type = true;
-        const std::size_t value_offset = pos_;
-        Text type;
-        if (!string(type)) return false;
-        for (std::size_t t = 0; t < kEffectTypeCount; ++t) {
-          if (type.is(spec(static_cast<EffectType>(t)).type)) {
-            out.type = static_cast<EffectType>(t);
-            return true;
-          }
-        }
-        return fail(ConfigError::kUnknownEffect, value_offset);
-      }
-      const std::string_view known = known_param(key);
-      if (known.empty()) return fail(ConfigError::kUnknownKey, key_offset);
-      key_ = known;
-      // Repeats are refused here, so `count` cannot pass the number of distinct keys.
-      if (find(members, count, known)) return fail(ConfigError::kRepeatedKey, key_offset);
-      Member& m = members[count];
-      m.key = known;
-      m.key_offset = static_cast<std::uint16_t>(key_offset);
-      m.value_offset = static_cast<std::uint16_t>(pos_);
-      if (!number(m.number)) return false;
-      ++count;
-      return true;
+      return key.is(kTypeKey) ? effect_type(members, out.type, key_offset)
+                              : effect_param(members, key, key_offset);
     };
     if (!object(member, closing)) return false;
-
-    if (!has_type) {
+    if (!members.has_type) {
       key_ = kTypeKey;
       return fail(ConfigError::kMissingKey, closing);
     }
     const EffectSpec& s = spec(out.type);
-    for (std::size_t i = 0; i < count; ++i) {
-      bool belongs = false;
-      for (std::size_t p = 0; p < s.param_count; ++p) {
-        belongs = belongs || s.params[p].key == members[i].key;
+    return match_keys(s, members, closing, out) && check_ranges(s, members, out);
+  }
+
+  bool effect_type(Members& members, EffectType& out, std::size_t key_offset) {
+    key_ = kTypeKey;
+    if (members.has_type) return fail(ConfigError::kRepeatedKey, key_offset);
+    members.has_type = true;
+    const std::size_t value_offset = pos_;
+    Text type;
+    if (!string(type)) return false;
+    for (std::size_t t = 0; t < kEffectTypeCount; ++t) {
+      if (type.is(spec(static_cast<EffectType>(t)).type)) {
+        out = static_cast<EffectType>(t);
+        return true;
       }
-      if (!belongs) {
-        key_ = members[i].key;
-        return fail(ConfigError::kUnknownKey, members[i].key_offset);
+    }
+    return fail(ConfigError::kUnknownEffect, value_offset);
+  }
+
+  bool effect_param(Members& members, const Text& key, std::size_t key_offset) {
+    const std::string_view known = known_param(key);
+    if (known.empty()) return fail(ConfigError::kUnknownKey, key_offset);
+    key_ = known;
+    if (members.find(known)) return fail(ConfigError::kRepeatedKey, key_offset);
+    Member& m = members.list[members.count];
+    m.key = known;
+    m.key_offset = static_cast<std::uint16_t>(key_offset);
+    m.value_offset = static_cast<std::uint16_t>(pos_);
+    if (!number(m.number)) return false;
+    ++members.count;
+    return true;
+  }
+
+  // Every member belongs to the Effect, and every parameter has a member.
+  bool match_keys(const EffectSpec& s, const Members& members, std::size_t closing,
+                  EffectConfig& out) {
+    for (std::size_t i = 0; i < members.count; ++i) {
+      if (!has_param(s, members.list[i].key)) {
+        key_ = members.list[i].key;
+        return fail(ConfigError::kUnknownKey, members.list[i].key_offset);
       }
     }
     for (std::size_t p = 0; p < s.param_count; ++p) {
-      const Member* m = find(members, count, s.params[p].key);
+      const Member* m = members.find(s.params[p].key);
       if (!m) {
         key_ = s.params[p].key;
         return fail(ConfigError::kMissingKey, closing);
       }
       out.values[p] = m->number.value;
     }
+    return true;
+  }
+
+  bool check_ranges(const EffectSpec& s, const Members& members, const EffectConfig& effect) {
     // Fixed ranges first, so that a narrowing value is known to be good.
-    for (bool narrowed : {false, true}) {
+    for (const bool narrowed : {false, true}) {
       for (std::size_t p = 0; p < s.param_count; ++p) {
         const ParamSpec& param = s.params[p];
         if ((param.limited_by != ParamSpec::kFixedRange) != narrowed) continue;
-        const float max = narrowed ? out.values[param.limited_by] : param.max;
+        const float max = narrowed ? effect.values[param.limited_by] : param.max;
         const float min = narrowed ? -max : param.min;
-        const Member& m = *find(members, count, param.key);
+        const Member& m = *members.find(param.key);
         const float value = m.number.value;
         if (value < min || value > max || (min >= 0.0F && m.number.negative)) {
           key_ = param.key;
@@ -420,7 +458,7 @@ class Parser {
   std::string_view text_;
   std::size_t pos_ = 0;
   std::int8_t effect_ = ConfigFault::kNoEffect;
-  std::string_view key_ = {};
+  std::string_view key_;
   ConfigFault fault_ = {};
   Config config_ = {};
 };

@@ -21,9 +21,8 @@ void Drive::configure(const EffectConfig& config) {
   level_db_ = config.values[drive::kLevelDb];
   input_gain_ = std::pow(10.0F, OMNI_DRIVE_FULL_GAIN_DB / OMNI_DB_PER_DECADE * gain_);
   output_gain_ = std::pow(10.0F, level_db_ / OMNI_DB_PER_DECADE);
-  const float cutoff =
-      OMNI_DRIVE_TONE_DARKEST_HZ *
-      std::pow(OMNI_DRIVE_TONE_BRIGHTEST_HZ / OMNI_DRIVE_TONE_DARKEST_HZ, tone_);
+  const float cutoff = OMNI_DRIVE_TONE_DARKEST_HZ *
+                       std::pow(OMNI_DRIVE_TONE_BRIGHTEST_HZ / OMNI_DRIVE_TONE_DARKEST_HZ, tone_);
   tone_coefficient_ = 1.0F - std::exp(-static_cast<float>(OMNI_TWO_PI) * cutoff /
                                       static_cast<float>(OMNI_SAMPLE_RATE_HZ));
   reset();

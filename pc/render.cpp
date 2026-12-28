@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "omni/defines.h"
@@ -92,101 +93,136 @@ bool start(omni::Engine& engine, const omni::Config& config) {
   return false;
 }
 
-}  // namespace
-
-int main(int argc, char** argv) {
-  std::vector<std::string> paths;
-  double strength = 1.0;
+struct Options {
+  std::string config;
+  std::string input;
+  std::string output;
+  std::string then_config;  // Empty without --then.
   double then_seconds = 0.0;
-  std::string then_path;
-  for (int i = 1; i < argc; ++i) {
-    const std::string arg = argv[i];
-    if (arg == "--strength" && i + 1 < argc && parse_number(argv[i + 1], 0.0, 1.0, strength)) {
+  double strength = 1.0;
+};
+
+bool parse_options(const std::vector<std::string>& args, Options& out) {
+  std::vector<std::string> paths;
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    const std::size_t left = args.size() - i - 1;
+    if (args[i] == "--strength" && left >= 1 &&
+        parse_number(args[i + 1].c_str(), 0.0, 1.0, out.strength)) {
       ++i;
-    } else if (arg == "--then" && i + 2 < argc &&
-               parse_number(argv[i + 2], 0.0, OMNI_PC_MAX_CHANGE_SECONDS, then_seconds)) {
-      then_path = argv[i + 1];
+    } else if (args[i] == "--then" && left >= 2 &&
+               parse_number(args[i + 2].c_str(), 0.0, OMNI_PC_MAX_CHANGE_SECONDS,
+                            out.then_seconds)) {
+      out.then_config = args[i + 1];
       i += 2;
-    } else if (arg.rfind("--", 0) == 0) {
-      std::fputs(kUsage, stderr);
-      return 2;
+    } else if (args[i].rfind("--", 0) == 0) {
+      return false;
     } else {
-      paths.push_back(arg);
+      paths.push_back(args[i]);
     }
   }
-  if (paths.size() != 3) {
-    std::fputs(kUsage, stderr);
-    return 2;
-  }
+  if (paths.size() != 3) return false;
+  out.config = paths[0];
+  out.input = paths[1];
+  out.output = paths[2];
+  return true;
+}
 
-  // Both Configs are checked before anything is rendered or written.
-  omni::Config first;
-  omni::Config second;
-  if (!load_config(paths[0], first)) return 1;
-  if (!then_path.empty() && !load_config(then_path, second)) return 1;
-
+// The recording at the pedal's sample rate, with a silent tail.
+bool load_recording(const std::string& path, std::vector<float>& audio) {
   std::string bytes;
-  if (!read_file(paths[1], OMNI_PC_MAX_INPUT_BYTES + 1, bytes) ||
+  if (!read_file(path, OMNI_PC_MAX_INPUT_BYTES + 1, bytes) ||
       bytes.size() > OMNI_PC_MAX_INPUT_BYTES) {
-    std::fprintf(stderr,
-                 "%s: cannot read the file, or it is over " OMNI_STRINGIZE(
-                     OMNI_PC_MAX_INPUT_MB) " MB\n",
-                 paths[1].c_str());
-    return 1;
+    std::fprintf(
+        stderr,
+        "%s: cannot read the file, or it is over " OMNI_STRINGIZE(OMNI_PC_MAX_INPUT_MB) " MB\n",
+        path.c_str());
+    return false;
   }
   omni::pc::Audio input;
-  const std::string problem = omni::pc::decode_wav(
+  const std::string_view problem = omni::pc::decode_wav(
       reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size(), input);
   if (!problem.empty()) {
-    std::fprintf(stderr, "%s: %s\n", paths[1].c_str(), problem.c_str());
-    return 1;
+    std::fprintf(stderr, "%s: %.*s\n", path.c_str(), static_cast<int>(problem.size()),
+                 problem.data());
+    return false;
   }
-  std::vector<float> audio = omni::pc::resample(input.samples, input.rate, OMNI_SAMPLE_RATE_HZ);
+  audio = omni::pc::resample(input.samples, input.rate, OMNI_SAMPLE_RATE_HZ);
   audio.resize(audio.size() + OMNI_PC_TAIL_SECONDS * OMNI_SAMPLE_RATE_HZ, 0.0F);
+  return true;
+}
 
+// Replaces `audio` with what the pedal would play. `then` may be null.
+bool render(const omni::Config& first, const omni::Config* then, const Options& options,
+            std::vector<float>& audio) {
   std::size_t change_at = audio.size();
-  if (!then_path.empty()) {
-    const double frame = then_seconds * OMNI_SAMPLE_RATE_HZ;
+  if (then) {
+    const double frame = options.then_seconds * OMNI_SAMPLE_RATE_HZ;
     if (frame >= static_cast<double>(audio.size())) {
-      std::fprintf(stderr, "--then: the recording and its tail end before %g s\n", then_seconds);
-      return 1;
+      std::fprintf(stderr, "--then: the recording and its tail end before %g s\n",
+                   options.then_seconds);
+      return false;
     }
     change_at = static_cast<std::size_t>(frame);
   }
 
   std::vector<float> memory(OMNI_PC_DELAY_FRAMES);
   omni::Engine engine({memory.data(), memory.size()}, kPlaceholderCosts);
-  engine.set_strength(static_cast<float>(strength));
-  if (!start(engine, first)) return 1;
+  engine.set_strength(static_cast<float>(options.strength));
+  if (!start(engine, first)) return false;
   // Let the first crossfade and the Strength ramp finish on silence.
-  float silence[OMNI_MAX_BLOCK_FRAMES] = {};
   for (std::size_t n = 0; n < 2 * OMNI_CROSSFADE_FRAMES; n += OMNI_MAX_BLOCK_FRAMES) {
-    float unused[OMNI_MAX_BLOCK_FRAMES];
-    engine.process(silence, unused, OMNI_MAX_BLOCK_FRAMES);
+    float silence[OMNI_MAX_BLOCK_FRAMES] = {};
+    engine.process(silence, silence, OMNI_MAX_BLOCK_FRAMES);
   }
 
   bool changed = false;
   for (std::size_t at = 0; at < audio.size(); at += OMNI_MAX_BLOCK_FRAMES) {
     if (!changed && at >= change_at) {
-      if (!start(engine, second)) return 1;
+      if (!start(engine, *then)) return false;
       changed = true;
     }
     const std::size_t frames = std::min<std::size_t>(audio.size() - at, OMNI_MAX_BLOCK_FRAMES);
     engine.process(&audio[at], &audio[at], frames);
   }
+  return true;
+}
 
+bool save(const std::string& path, const std::vector<float>& audio) {
   const std::vector<std::uint8_t> encoded = omni::pc::encode_wav24({OMNI_SAMPLE_RATE_HZ, audio});
-  std::ofstream file(paths[2], std::ios::binary);
+  std::ofstream file(path, std::ios::binary);
   file.write(reinterpret_cast<const char*>(encoded.data()),
              static_cast<std::streamsize>(encoded.size()));
   file.close();
   if (!file) {
-    std::fprintf(stderr, "%s: cannot write the file\n", paths[2].c_str());
-    return 1;
+    std::fprintf(stderr, "%s: cannot write the file\n", path.c_str());
+    return false;
   }
   float peak = 0.0F;
-  for (float x : audio) peak = std::max(peak, x < 0.0F ? -x : x);
-  std::printf("%s: %.2f s, peak %.4f of full scale\n", paths[2].c_str(),
+  for (const float x : audio) peak = std::max(peak, x < 0.0F ? -x : x);
+  std::printf("%s: %.2f s, peak %.4f of full scale\n", path.c_str(),
               static_cast<double>(audio.size()) / OMNI_SAMPLE_RATE_HZ, static_cast<double>(peak));
-  return 0;
+  return true;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  Options options;
+  if (!parse_options({argv + std::min(argc, 1), argv + argc}, options)) {
+    std::fputs(kUsage, stderr);
+    return 2;
+  }
+
+  // Both Configs are checked before anything is rendered or written.
+  omni::Config first = {};
+  omni::Config second = {};
+  const bool changes = !options.then_config.empty();
+  if (!load_config(options.config, first)) return 1;
+  if (changes && !load_config(options.then_config, second)) return 1;
+
+  std::vector<float> audio;
+  const bool done = load_recording(options.input, audio) &&
+                    render(first, changes ? &second : nullptr, options, audio) &&
+                    save(options.output, audio);
+  return done ? 0 : 1;
 }

@@ -1,5 +1,6 @@
 #include "omni/engine.hpp"
 
+#include <algorithm>
 #include <cstring>
 
 namespace omni {
@@ -10,7 +11,7 @@ static_assert(sizeof(Engine) <= OMNI_ENGINE_SIZE_CEILING,
 static_assert(std::atomic<float>::is_always_lock_free, "the audio interrupt must never wait");
 
 // Strength moves at most this much per sample.
-constexpr float kStrengthStep = 1.0F / OMNI_STRENGTH_RAMP_FRAMES;
+constexpr float kStrengthStep = 1.0F / static_cast<float>(OMNI_STRENGTH_RAMP_FRAMES);
 
 bool reads_back(const Chain& chain, const Config& config) {
   if (chain.effect_count() != config.effect_count) return false;
@@ -57,7 +58,7 @@ void Engine::process(const float* in, float* out, std::size_t frames) {
 
   float target = strength_.load(std::memory_order_relaxed);
   if (!(target > 0.0F)) target = 0.0F;
-  if (target > 1.0F) target = 1.0F;
+  target = std::min(target, 1.0F);
   float strength[OMNI_MAX_BLOCK_FRAMES];
   for (std::size_t n = 0; n < frames; ++n) {
     const float left = target - smoothed_strength_;

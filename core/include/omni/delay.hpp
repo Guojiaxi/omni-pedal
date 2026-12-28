@@ -18,8 +18,7 @@ class Delay {
   void process(float* block, std::size_t frames);
   // Forgets all echoes without touching the memory.
   void reset();
-  EffectConfig config() const;
-  std::size_t latency() const { return 0; }
+  [[nodiscard]] EffectConfig config() const;
 
  private:
   float time_ms_ = 0.0F;

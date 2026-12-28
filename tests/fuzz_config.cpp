@@ -12,12 +12,12 @@ namespace {
 
 std::uint64_t g_outcomes[32];
 
-#define REQUIRE(condition)                                                    \
-  do {                                                                        \
-    if (!(condition)) {                                                       \
+#define REQUIRE(condition)                                                          \
+  do {                                                                              \
+    if (!(condition)) {                                                             \
       std::printf("%s:%d: invariant broken: %s\n", __FILE__, __LINE__, #condition); \
-      std::abort();                                                           \
-    }                                                                         \
+      std::abort();                                                                 \
+    }                                                                               \
   } while (false)
 
 void require_valid(const omni::Config& c) {
@@ -56,12 +56,14 @@ bool identical(const omni::Config& a, const omni::Config& b) {
 
 }  // namespace
 
+// libFuzzer looks for this name.
+// NOLINTNEXTLINE(readability-identifier-naming)
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
   // Exactly sized, so that AddressSanitizer sees a read one byte past the end.
   char* text = new char[size];
-  if (size) std::memcpy(text, data, size);
+  if (size != 0) std::memcpy(text, data, size);
 
-  omni::Config out;
+  omni::Config out = {};
   unsigned char untouched[sizeof out];
   std::memset(untouched, 0xA5, sizeof untouched);
   std::memcpy(&out, untouched, sizeof out);
@@ -71,6 +73,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
   ++g_outcomes[static_cast<int>(fault.error)];
 
   if (fault) {
+    // Every byte has to be as it was, padding included.
+    // NOLINTNEXTLINE(bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c)
     REQUIRE(std::memcmp(&out, untouched, sizeof out) == 0);
     REQUIRE(fault.offset <= size);
     REQUIRE(fault.effect >= omni::ConfigFault::kNoEffect &&
@@ -78,7 +82,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
   } else {
     require_valid(out);
     const std::string again = emit(out);
-    omni::Config second;
+    omni::Config second = {};
     REQUIRE(!omni::parse_config(again, second));
     REQUIRE(identical(out, second));
   }
@@ -91,22 +95,72 @@ namespace {
 struct Random {
   std::uint64_t state;
   std::size_t below(std::size_t bound) {
-    state ^= state << 13;
-    state ^= state >> 7;
-    state ^= state << 17;
-    return bound ? static_cast<std::size_t>(state % bound) : 0;
+    state ^= state << 13U;
+    state ^= state >> 7U;
+    state ^= state << 17U;
+    return bound != 0 ? static_cast<std::size_t>(state % bound) : 0;
   }
 };
 
 const char* const kWords[] = {
-    "{", "}", "[", "]", ",", ":", "\"", "\\", "\\u", "\\u0061", "\\u0000", "\\ud800", " ", "\n",
-    "\"version\"", "\"name\"", "\"layout\"", "\"effects\"", "\"type\"", "\"standard\"",
-    "\"drive\"", "\"eq\"", "\"delay\"", "\"gain\"", "\"tone\"", "\"level_db\"", "\"limit_db\"",
-    "\"low_hz\"", "\"low_db\"", "\"mid_hz\"", "\"mid_db\"", "\"high_hz\"", "\"high_db\"",
-    "\"time_ms\"", "\"feedback\"", "\"mix\"", "0", "1", "-", "+", ".", "e", "E", "-0", "0.95",
-    "24", "-24", "2000", "1e999999999", "1e-999999999", "99999999999999999999999",
-    "0.000000000000000000000000000000000000000000001", "true", "null", "NaN", "\xEF\xBB\xBF",
-    ",\"mix\":0.5", "\"type\":\"drive\",",
+    "{",
+    "}",
+    "[",
+    "]",
+    ",",
+    ":",
+    "\"",
+    "\\",
+    "\\u",
+    "\\u0061",
+    "\\u0000",
+    "\\ud800",
+    " ",
+    "\n",
+    "\"version\"",
+    "\"name\"",
+    "\"layout\"",
+    "\"effects\"",
+    "\"type\"",
+    "\"standard\"",
+    "\"drive\"",
+    "\"eq\"",
+    "\"delay\"",
+    "\"gain\"",
+    "\"tone\"",
+    "\"level_db\"",
+    "\"limit_db\"",
+    "\"low_hz\"",
+    "\"low_db\"",
+    "\"mid_hz\"",
+    "\"mid_db\"",
+    "\"high_hz\"",
+    "\"high_db\"",
+    "\"time_ms\"",
+    "\"feedback\"",
+    "\"mix\"",
+    "0",
+    "1",
+    "-",
+    "+",
+    ".",
+    "e",
+    "E",
+    "-0",
+    "0.95",
+    "24",
+    "-24",
+    "2000",
+    "1e999999999",
+    "1e-999999999",
+    "99999999999999999999999",
+    "0.000000000000000000000000000000000000000000001",
+    "true",
+    "null",
+    "NaN",
+    "\xEF\xBB\xBF",
+    ",\"mix\":0.5",
+    "\"type\":\"drive\",",
 };
 
 std::string seed_text(Random& random) {
@@ -124,7 +178,10 @@ void mutate(std::string& text, Random& random) {
   const std::string word = kWords[random.below(sizeof kWords / sizeof *kWords)];
   switch (random.below(9)) {
     case 0:  // Flip a bit.
-      if (at < text.size()) text[at] = static_cast<char>(text[at] ^ (1 << random.below(8)));
+      if (at < text.size()) {
+        text[at] =
+            static_cast<char>(static_cast<unsigned char>(text[at]) ^ (1U << random.below(8)));
+      }
       break;
     case 1: text.insert(at, 1, static_cast<char>(random.below(256))); break;
     case 2: text.erase(at, length); break;

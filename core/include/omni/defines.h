@@ -12,8 +12,8 @@
 // edit here makes a test fail.
 #pragma once
 
-#define OMNI_STRINGIZE_(x) #x
-#define OMNI_STRINGIZE(x) OMNI_STRINGIZE_(x)
+#define OMNI_STRINGIZE_TOKEN(x) #x
+#define OMNI_STRINGIZE(x) OMNI_STRINGIZE_TOKEN(x)
 
 // ---------------------------------------------------------------------------
 // 1. Audio format
@@ -22,7 +22,7 @@
 // OMNI_CAP_RELEASE, and a rerun of tools/gen_fir.py.
 #define OMNI_SAMPLE_RATE_HZ 48000
 #define OMNI_MS_PER_SECOND 1000
-#define OMNI_FRAMES_PER_MS (OMNI_SAMPLE_RATE_HZ / OMNI_MS_PER_SECOND)
+#define OMNI_FRAMES_PER_MS 48  // Checked against the sample rate in audio.hpp.
 #define OMNI_MAX_BLOCK_FRAMES 48
 #define OMNI_TWO_PI 6.283185307179586
 #define OMNI_DB_PER_DECADE 20.0F  // Ten times the amplitude is 20 dB.
@@ -42,11 +42,11 @@
 // ---------------------------------------------------------------------------
 // 3. Config number parsing
 // ---------------------------------------------------------------------------
-#define OMNI_NUMBER_KEPT_DIGITS 19       // As many as always fit in 64 bits.
-#define OMNI_NUMBER_EXACT_POWER 22       // 1e22 is the last power of ten a double holds exactly.
-#define OMNI_NUMBER_MIN_MAGNITUDE (-50)  // Fewer digits before the point than this is zero.
-#define OMNI_NUMBER_MAX_MAGNITUDE 38     // More than this is OMNI_NUMBER_HUGE.
-#define OMNI_NUMBER_HUGE 1.0e38F         // Beyond every parameter's range.
+#define OMNI_NUMBER_KEPT_DIGITS 19        // As many as always fit in 64 bits.
+#define OMNI_NUMBER_EXACT_POWER 22        // 1e22 is the last power of ten a double holds exactly.
+#define OMNI_NUMBER_MIN_MAGNITUDE (-50)   // Fewer digits before the point than this is zero.
+#define OMNI_NUMBER_MAX_MAGNITUDE 38      // More than this is OMNI_NUMBER_HUGE.
+#define OMNI_NUMBER_HUGE 1.0e38F          // Beyond every parameter's range.
 #define OMNI_NUMBER_EXPONENT_STOP 100000  // Stop reading exponent digits, before an int overflows.
 
 // ---------------------------------------------------------------------------
@@ -77,7 +77,7 @@
 #define OMNI_DRIVE_LEVEL_DB_MAX 12.0F
 
 // What the ends of the ranges mean
-#define OMNI_DRIVE_FULL_GAIN_DB 40.0F     // At gain 1. Gain 0 is 0 dB.
+#define OMNI_DRIVE_FULL_GAIN_DB 40.0F  // At gain 1. Gain 0 is 0 dB.
 #define OMNI_DRIVE_TONE_DARKEST_HZ 800.0F
 #define OMNI_DRIVE_TONE_BRIGHTEST_HZ 12000.0F
 
@@ -126,16 +126,13 @@
 // HEARING SAFETY. Both caps are placeholders until the instrument's level is
 // measured. Raising either needs the player's explicit agreement (docs/design.md,
 // "Loudness cap").
-#define OMNI_CAP_AVERAGE 0.1F     // -20 dBFS RMS over the window below.
+#define OMNI_CAP_AVERAGE 0.1F     // -20 dBFS RMS over 50 ms.
 #define OMNI_CAP_PEAK 0.5011872F  // -6 dBFS.
 
 // The window is kept as short sums, which costs 50 floats instead of 2400.
-#define OMNI_CAP_BUCKET_MS 1
-#define OMNI_CAP_WINDOW_MS 50
-#define OMNI_CAP_SHORT_WINDOW_MS 10  // Follows a sudden rise sooner.
-#define OMNI_CAP_BUCKET_FRAMES (OMNI_CAP_BUCKET_MS * OMNI_FRAMES_PER_MS)
-#define OMNI_CAP_BUCKETS (OMNI_CAP_WINDOW_MS / OMNI_CAP_BUCKET_MS)
-#define OMNI_CAP_SHORT_BUCKETS (OMNI_CAP_SHORT_WINDOW_MS / OMNI_CAP_BUCKET_MS)
+#define OMNI_CAP_BUCKET_FRAMES OMNI_FRAMES_PER_MS
+#define OMNI_CAP_BUCKETS 50        // 50 ms.
+#define OMNI_CAP_SHORT_BUCKETS 10  // 10 ms, which follows a sudden rise sooner.
 
 // Gain movement per frame: 1 - exp(-1 / (seconds * sample rate))
 #define OMNI_CAP_ATTACK 0.0206F      // 1 ms.
@@ -166,19 +163,19 @@
 #define OMNI_PC_PLACEHOLDER_COST_LIMIT 0.4F
 
 // Room in both chains for as many of the longest delays as a Config can hold.
-#define OMNI_PC_DELAY_FRAMES \
+#define OMNI_PC_DELAY_FRAMES                          \
   (2 * OMNI_CONFIG_MAX_EFFECTS * OMNI_FRAMES_PER_MS * \
    static_cast<std::size_t>(OMNI_DELAY_TIME_MS_MAX))
 
 #define OMNI_PC_TAIL_SECONDS 2  // Added so that echoes ring out.
 #define OMNI_PC_MAX_CHANGE_SECONDS 1.0e6
 #define OMNI_PC_MAX_INPUT_MB 256
-#define OMNI_PC_MAX_INPUT_BYTES (OMNI_PC_MAX_INPUT_MB * 1024U * 1024U)
+#define OMNI_PC_MAX_INPUT_BYTES (static_cast<std::size_t>(OMNI_PC_MAX_INPUT_MB) * 1024 * 1024)
 #define OMNI_PC_READ_CHUNK_BYTES 65536
 
 // Resampling
-#define OMNI_PC_RESAMPLE_HALF_WIDTH 32   // Input samples on each side.
-#define OMNI_PC_RESAMPLE_CUTOFF 0.95     // Of the lower of the two Nyquist frequencies.
+#define OMNI_PC_RESAMPLE_HALF_WIDTH 32  // Input samples on each side.
+#define OMNI_PC_RESAMPLE_CUTOFF 0.95    // Of the lower of the two Nyquist frequencies.
 #define OMNI_PC_BLACKMAN_A0 0.42
 #define OMNI_PC_BLACKMAN_A1 0.5
 #define OMNI_PC_BLACKMAN_A2 0.08
@@ -205,6 +202,11 @@
 #define OMNI_WAV_FMT_BLOCK_AT 12
 #define OMNI_WAV_FMT_BITS_AT 14
 #define OMNI_WAV_FMT_SUBFORMAT_AT 24
+
+// Bits per sample that can be read
+#define OMNI_WAV_BITS_PCM_LOW 16
+#define OMNI_WAV_BITS_PCM_HIGH 24
+#define OMNI_WAV_BITS_FLOAT 32
 
 // Full scale
 #define OMNI_WAV_FULL_SCALE_16 32768

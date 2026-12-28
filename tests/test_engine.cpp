@@ -49,7 +49,7 @@ std::string drive_json(const char* gain, const char* tone, const char* level) {
 
 float peak(const std::vector<float>& x) {
   float top = 0.0F;
-  for (float v : x) top = std::max(top, std::fabs(v));
+  for (const float v : x) top = std::max(top, std::fabs(v));
   return top;
 }
 
@@ -74,7 +74,8 @@ Excess over_average_cap(const std::vector<float>& x) {
   Excess excess;
   for (std::size_t n = 0; n < x.size(); ++n) {
     sum += static_cast<double>(x[n]) * static_cast<double>(x[n]);
-    if (n >= kWindow) sum -= static_cast<double>(x[n - kWindow]) * static_cast<double>(x[n - kWindow]);
+    if (n >= kWindow)
+      sum -= static_cast<double>(x[n - kWindow]) * static_cast<double>(x[n - kWindow]);
     if (std::sqrt(std::max(sum, 0.0) / kWindow) > 0.1 * (1.0 + 1e-4)) {
       run += 1;
       excess.longest = std::max(excess.longest, run);
@@ -101,7 +102,7 @@ TEST(sound_under_both_caps_is_bit_identical) {
   // -23 dBFS RMS, then silence, then short bursts that peak just under -6 dBFS.
   auto in = sine(220.0, 0.1, 24000);
   in.resize(48000, 0.0F);
-  for (std::size_t n = 30000; n < 30024; ++n) in[n] = (n % 2) ? 0.5F : -0.5F;
+  for (std::size_t n = 30000; n < 30024; ++n) in[n] = n % 2 != 0 ? 0.5F : -0.5F;
   Pedal pedal;
   CHECK(pedal.play(in) == in);
 }
@@ -197,8 +198,8 @@ TEST(changing_configs_on_a_steady_note_does_not_jump) {
         difference = std::max(difference, std::fabs(static_cast<double>(from[n]) -
                                                     static_cast<double>(fresh[n - kChange])));
       }
-      const double alone_jump = std::max(largest_jump(from, 4800, from.size()),
-                                         largest_jump(to, 4800, to.size()));
+      const double alone_jump =
+          std::max(largest_jump(from, 4800, from.size()), largest_jump(to, 4800, to.size()));
       const double slope = difference / static_cast<double>(OMNI_CROSSFADE_FRAMES);
       CHECK(largest_jump(out, kChange - 1, note.size()) <= alone_jump + slope);
     }
@@ -232,7 +233,9 @@ TEST(a_config_that_does_not_fit_changes_nothing) {
   CHECK(reference.engine.load(fits) == LoadResult::kAccepted);
   const auto note = sine(196.0, 0.05, 4800);
   CHECK(pedal.play(note) == reference.play(note));
-  CHECK(pedal.engine.load(config_of(drive + "," + drive)) == LoadResult::kTooMuchProcessor);
+  std::string two_drives = drive;
+  two_drives.append(",").append(drive);
+  CHECK(pedal.engine.load(config_of(two_drives)) == LoadResult::kTooMuchProcessor);
   CHECK(pedal.engine.load(config_of(R"({"type":"delay","time_ms":501,"feedback":0,"mix":1})")) ==
         LoadResult::kTooMuchMemory);
   CHECK(!pedal.engine.changing());
@@ -248,11 +251,10 @@ TEST(cap_holds_after_a_sudden_loud_signal) {
     double amplitude;
     bool square;
   };
-  for (const Signal s : {Signal{"full-scale sine", 220.0, 1.0, false},
-                         Signal{"full-scale square", 82.0, 1.0, true},
-                         Signal{"2 dB over the cap", 220.0, 0.178, false},
-                         Signal{"low note", 41.0, 1.0, false},
-                         Signal{"huge", 1000.0, 1000.0, true}}) {
+  for (const Signal s :
+       {Signal{"full-scale sine", 220.0, 1.0, false}, Signal{"full-scale square", 82.0, 1.0, true},
+        Signal{"2 dB over the cap", 220.0, 0.178, false}, Signal{"low note", 41.0, 1.0, false},
+        Signal{"huge", 1000.0, 1000.0, true}}) {
     auto in = sine(s.hz, s.amplitude, 96000);
     if (s.square) {
       for (float& x : in) x = static_cast<float>(x < 0.0F ? -s.amplitude : s.amplitude);
@@ -317,7 +319,7 @@ TEST(cap_holds_while_echoes_build_up) {
   };
   for (const Case& c : {Case{R"({"type":"delay","time_ms":20,"feedback":0.95,"mix":0.5})", 1.0},
                         Case{eight, 0.001}}) {
-    for (double hz : {82.0, 1000.0, 3000.0}) {
+    for (const double hz : {82.0, 1000.0, 3000.0}) {
       Pedal pedal;
       CHECK(pedal.engine.load(config_of(c.effects)) == LoadResult::kAccepted);
       const Excess excess = over_average_cap(pedal.play(sine(hz, c.amplitude, 144000)));
@@ -348,7 +350,7 @@ TEST(load_and_process_on_two_threads) {
     const auto note = sine(196.0, 0.3, OMNI_MAX_BLOCK_FRAMES);
     while (!done.load()) {
       pedal.engine.process(note.data(), block, OMNI_MAX_BLOCK_FRAMES);
-      for (float v : block) {
+      for (const float v : block) {
         if (!(std::fabs(v) <= kPeakLimit)) bad.store(true);
       }
     }

@@ -1,10 +1,12 @@
 #include "omni/delay.hpp"
 
+#include <cmath>
+
 namespace omni {
 
 std::size_t Delay::frames_for(const EffectConfig& config) {
-  constexpr float kFramesPerMs = OMNI_FRAMES_PER_MS;
-  return static_cast<std::size_t>(config.values[delay::kTimeMs] * kFramesPerMs + 0.5F);
+  constexpr auto kFramesPerMs = static_cast<float>(OMNI_FRAMES_PER_MS);
+  return static_cast<std::size_t>(std::lround(config.values[delay::kTimeMs] * kFramesPerMs));
 }
 
 void Delay::configure(const EffectConfig& config, DelayMemory memory) {

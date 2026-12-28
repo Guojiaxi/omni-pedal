@@ -36,6 +36,7 @@ class Engine {
   // as much as its Config needs.
   Engine(DelayMemory memory, const PlatformCosts& costs);
 
+  ~Engine() = default;
   Engine(const Engine&) = delete;
   Engine& operator=(const Engine&) = delete;
 
@@ -44,7 +45,9 @@ class Engine {
   LoadResult load(const Config& config);
 
   // Main loop. True until the crossfade started by load() has finished.
-  bool changing() const { return phase_.load(std::memory_order_acquire) != Phase::kIdle; }
+  [[nodiscard]] bool changing() const {
+    return phase_.load(std::memory_order_acquire) != Phase::kIdle;
+  }
 
   // Any caller. From 0 (clean) to 1 (the whole Config).
   void set_strength(float strength) { strength_.store(strength, std::memory_order_relaxed); }
@@ -57,6 +60,8 @@ class Engine {
   enum class Phase : std::uint8_t { kIdle, kReady, kFading };
 
   PlatformCosts costs_;
+  // Set from the constructor's argument, which the check overlooks.
+  // NOLINTNEXTLINE(cppcoreguidelines-use-default-member-init,modernize-use-default-member-init)
   DelayMemory memory_[2];
   Chain chains_[2];
   LoudnessCap cap_;

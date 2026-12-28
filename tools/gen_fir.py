@@ -81,6 +81,7 @@ def main():
         f"// stopband {stopband:.1f} dB from {STOP / 1000:.0f} kHz, ripple {ripple:.4f} dB "
         f"to {PASS / 1000:.0f} kHz.\n"
         "#pragma once\n\n#include \"omni/defines.h\"\n\nnamespace omni {\n\n"
+        "// NOLINTNEXTLINE(readability-magic-numbers)\n"
         f"static_assert(OMNI_DRIVE_FIR_TAPS == {TAPS}, \"rerun tools/gen_fir.py\");\n\n"
         "inline constexpr float kDriveFir[OMNI_DRIVE_FIR_TAPS] = {\n    "
         + ",\n    ".join(rows)

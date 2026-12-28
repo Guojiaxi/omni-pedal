@@ -14,8 +14,8 @@ struct Design {
 
   Design(float hz, float db)
       // The cookbook's A is the square root of the band's gain.
-      : a(std::pow(10.0, static_cast<double>(db) /
-                         (2.0 * static_cast<double>(OMNI_DB_PER_DECADE)))),
+      : a(std::pow(10.0,
+                   static_cast<double>(db) / (2.0 * static_cast<double>(OMNI_DB_PER_DECADE)))),
         cosine(std::cos(angle(hz))),
         sine(std::sin(angle(hz))) {}
 
@@ -41,12 +41,9 @@ Coefficients shelf(float hz, float db, double side) {
   const double plus = d.a + 1.0;
   const double minus = (d.a - 1.0) * side;
   const double slope = std::sqrt(2.0 * d.a) * d.sine;  // 2 sqrt(A) alpha
-  return {d.a * (plus - minus * d.cosine + slope),
-          2.0 * d.a * (minus - plus * d.cosine),
-          d.a * (plus - minus * d.cosine - slope),
-          plus + minus * d.cosine + slope,
-          -2.0 * (minus + plus * d.cosine),
-          plus + minus * d.cosine - slope};
+  return {d.a * (plus - minus * d.cosine + slope), 2.0 * d.a * (minus - plus * d.cosine),
+          d.a * (plus - minus * d.cosine - slope), plus + minus * d.cosine + slope,
+          -2.0 * (minus + plus * d.cosine),        plus + minus * d.cosine - slope};
 }
 
 }  // namespace
@@ -60,9 +57,13 @@ void Eq::configure(const EffectConfig& config) {
   };
   for (std::size_t i = 0; i < OMNI_EQ_BANDS; ++i) {
     const Coefficients& c = designs[i];
-    bands_[i] = {static_cast<float>(c.b0 / c.a0), static_cast<float>(c.b1 / c.a0),
-                 static_cast<float>(c.b2 / c.a0), static_cast<float>(c.a1 / c.a0),
-                 static_cast<float>(c.a2 / c.a0), 0.0F, 0.0F};
+    bands_[i] = {static_cast<float>(c.b0 / c.a0),
+                 static_cast<float>(c.b1 / c.a0),
+                 static_cast<float>(c.b2 / c.a0),
+                 static_cast<float>(c.a1 / c.a0),
+                 static_cast<float>(c.a2 / c.a0),
+                 0.0F,
+                 0.0F};
   }
 }
 

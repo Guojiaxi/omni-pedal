@@ -15,8 +15,8 @@ namespace {
 
 using Bytes = std::vector<std::uint8_t>;
 
-void put(Bytes& out, std::uint32_t value, int bytes) {
-  for (int i = 0; i < bytes; ++i) out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+void put(Bytes& out, std::uint32_t value, unsigned bytes) {
+  for (unsigned i = 0; i < bytes; ++i) out.push_back(static_cast<std::uint8_t>(value >> (8U * i)));
 }
 
 Bytes wav(std::uint16_t format, std::uint16_t channels, std::uint32_t rate, std::uint16_t bits,
@@ -41,7 +41,7 @@ Bytes wav(std::uint16_t format, std::uint16_t channels, std::uint32_t rate, std:
 std::string decode(const Bytes& bytes, Audio& out) {
   const std::unique_ptr<std::uint8_t[]> exact(new std::uint8_t[bytes.size()]);
   if (!bytes.empty()) std::memcpy(exact.get(), bytes.data(), bytes.size());
-  return omni::pc::decode_wav(exact.get(), bytes.size(), out);
+  return std::string(omni::pc::decode_wav(exact.get(), bytes.size(), out));
 }
 
 }  // namespace
@@ -98,7 +98,8 @@ TEST(wav_malformed_files_are_errors) {
 TEST(wav_resampling_keeps_pitch_and_level) {
   std::vector<float> in(44100);
   for (std::size_t n = 0; n < in.size(); ++n) {
-    in[n] = static_cast<float>(0.5 * std::sin(2.0 * kPi * 1000.0 * static_cast<double>(n) / 44100.0));
+    in[n] =
+        static_cast<float>(0.5 * std::sin(2.0 * kPi * 1000.0 * static_cast<double>(n) / 44100.0));
   }
   const auto out = omni::pc::resample(in, 44100, 48000);
   CHECK(out.size() == 48000);

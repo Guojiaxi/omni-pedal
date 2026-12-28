@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -158,9 +159,10 @@ TEST(unknown_repeated_and_missing_keys_are_rejected) {
   CHECK(fault.error == ConfigError::kRepeatedKey && fault.key == "type");
 
   // Every known key at once: more members than any one Effect has.
-  CHECK(error_of(config_json(
-            R"({"type":"eq","gain":0,"tone":0,"level_db":0,"limit_db":1,"low_hz":40,"low_db":0,"mid_hz":200,"mid_db":0,"high_hz":1500,"high_db":0,"time_ms":20,"feedback":0,"mix":0})")) ==
-        ConfigError::kUnknownKey);
+  CHECK(
+      error_of(config_json(
+          R"({"type":"eq","gain":0,"tone":0,"level_db":0,"limit_db":1,"low_hz":40,"low_db":0,"mid_hz":200,"mid_db":0,"high_hz":1500,"high_db":0,"time_ms":20,"feedback":0,"mix":0})")) ==
+      ConfigError::kUnknownKey);
 }
 
 TEST(names_are_1_to_32_printable_ascii) {
@@ -259,7 +261,9 @@ TEST(limit_db_narrows_the_bands) {
   for (const char* key : {"low_db\":-3", "mid_db\":4", "high_db\":2"}) {
     const std::string name = std::string(key).substr(0, std::string(key).find('"'));
     const auto with = [&](const std::string& v) {
-      return replace(base, "\"" + std::string(key), "\"" + name + "\":" + v);
+      std::string member = "\"";
+      member.append(name).append("\":").append(v);
+      return replace(base, "\"" + std::string(key), member);
     };
     CHECK(accepts(with("12")));
     CHECK(accepts(with("-12")));
@@ -277,8 +281,8 @@ TEST(number_grammar_is_strict) {
                           "NaN", "Infinity", "-Infinity", "0.5.5", "1 2"}) {
     CHECK(error_of(with_gain(bad)) == ConfigError::kSyntax);
   }
-  for (const char* good : {"0", "-0", "0.5", "5e-1", "5E-1", "0.05e+1", "0e999999999999",
-                           "1e-999999999999"}) {
+  for (const char* good :
+       {"0", "-0", "0.5", "5e-1", "5E-1", "0.05e+1", "0e999999999999", "1e-999999999999"}) {
     CHECK(accepts(with_gain(good)));
   }
   CHECK(accepts(with_gain("0." + std::string(3000, '3'))));
@@ -289,13 +293,14 @@ TEST(number_grammar_is_strict) {
 TEST(numbers_are_within_one_ulp) {
   std::uint32_t state = 1;
   const auto next = [&](std::uint32_t bound) {
-    state ^= state << 13;
-    state ^= state >> 17;
-    state ^= state << 5;
+    state ^= state << 13U;
+    state ^= state >> 17U;
+    state ^= state << 5U;
     return state % bound;
   };
   const auto ulps = [](float a, float b) {
-    std::int32_t x, y;
+    std::int32_t x = 0;
+    std::int32_t y = 0;
     std::memcpy(&x, &a, sizeof x);
     std::memcpy(&y, &b, sizeof y);
     return std::abs(x - y);
@@ -303,12 +308,13 @@ TEST(numbers_are_within_one_ulp) {
   int worst = 0;
   for (int i = 0; i < 20000; ++i) {
     // 0.ddd...  with up to 40 digits and up to 45 leading zeros, all inside gain's range.
-    std::string number = "0." + std::string(next(4) ? next(3) : next(45), '0');
+    std::string number = "0." + std::string(next(4) != 0 ? next(3) : next(45), '0');
     for (std::uint32_t d = next(40) + 1; d > 0; --d) number += static_cast<char>('0' + next(10));
     Config c;
     CHECK(!parse_config(with_gain(number), c));
-    const int u = ulps(c.effects[0].values[omni::drive::kGain], std::strtof(number.c_str(), nullptr));
-    if (u > worst) worst = u;
+    const int u =
+        ulps(c.effects[0].values[omni::drive::kGain], std::strtof(number.c_str(), nullptr));
+    worst = std::max(worst, u);
   }
   CHECK(worst <= 1);
 }
@@ -319,5 +325,7 @@ TEST(a_rejected_config_leaves_the_output_alone) {
   Config before;
   std::memcpy(&before, &out, sizeof out);
   CHECK(parse_config(replace(kGood, "]}", "]} x"), out));
+  // Every byte has to be as it was, padding included.
+  // NOLINTNEXTLINE(bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c)
   CHECK(std::memcmp(&out, &before, sizeof out) == 0);
 }

@@ -18,7 +18,7 @@ inline std::string config_json(const std::string& effects, const std::string& na
 // Nine significant digits are enough to name any float exactly.
 inline std::string emit(const omni::Config& config) {
   std::string name;
-  for (const char* c = config.name; *c; ++c) {
+  for (const char* c = config.name; *c != '\0'; ++c) {
     if (*c == '"' || *c == '\\') name += '\\';
     name += *c;
   }
@@ -26,13 +26,13 @@ inline std::string emit(const omni::Config& config) {
   for (int e = 0; e < config.effect_count; ++e) {
     const omni::EffectConfig& effect = config.effects[e];
     const omni::EffectSpec& s = omni::spec(effect.type);
-    effects += std::string(e ? "," : "") + "{\"type\":\"" + std::string(s.type) + "\"";
+    effects += std::string(e != 0 ? "," : "") + "{\"type\":\"" + std::string(s.type) + "\"";
     for (int p = 0; p < s.param_count; ++p) {
       char number[32];
       std::snprintf(number, sizeof number, "%.9g", static_cast<double>(effect.values[p]));
       effects += ",\"" + std::string(s.params[p].key) + "\":" + number;
     }
-    effects += "}";
+    effects += '}';
   }
   return config_json(effects, name);
 }

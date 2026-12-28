@@ -4,8 +4,8 @@
 
 namespace omni {
 float AverageCap::process(float x) {
-  constexpr float kWindowFrames = OMNI_CAP_BUCKETS * OMNI_CAP_BUCKET_FRAMES;
-  constexpr float kShortFrames = OMNI_CAP_SHORT_BUCKETS * OMNI_CAP_BUCKET_FRAMES;
+  constexpr auto kWindowFrames = static_cast<float>(OMNI_CAP_BUCKETS * OMNI_CAP_BUCKET_FRAMES);
+  constexpr auto kShortFrames = static_cast<float>(OMNI_CAP_SHORT_BUCKETS * OMNI_CAP_BUCKET_FRAMES);
   buckets_[bucket_] += x * x;
 
   // The short mean follows a sudden rise sooner than the long one, so the

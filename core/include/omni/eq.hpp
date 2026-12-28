@@ -12,8 +12,7 @@ class Eq {
   void configure(const EffectConfig& config);
   void process(float* block, std::size_t frames);
   void reset();
-  EffectConfig config() const;
-  std::size_t latency() const { return 0; }
+  [[nodiscard]] EffectConfig config() const;
 
  private:
   // Transposed direct form II, with a0 divided out.
