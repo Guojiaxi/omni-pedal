@@ -7,6 +7,7 @@
 //    5. Playing                11. PC tool: rendering
 //    6. Drive                  12. PC tool: WAV files
 //                              13. Messages and saving
+//                             14. PC tool: Links and the simulator
 //
 // Ranges and limits are part of the design: change docs/design.md with them.
 // Tests spell out their expected values instead of using these, so that a wrong
@@ -268,3 +269,16 @@
   (OMNI_SAVE_HEADER_BYTES + OMNI_RECORD_MAX_BYTES + OMNI_MESSAGE_CRC_BYTES)
 #define OMNI_SAVE_SEQUENCE_HALF 0x80000000U  // Half of all sequence numbers.
 #define OMNI_ERASED_BYTE 0xFF                // What erased flash reads as.
+
+// ---------------------------------------------------------------------------
+// 14. PC tool: Links and the simulator
+// ---------------------------------------------------------------------------
+#define OMNI_PC_DEFAULT_LINK "build/omni-link"
+#define OMNI_PC_LINK_ENV "OMNI_LINK"
+#define OMNI_PC_DEFAULT_SAVE "build/omni-save.bin"
+#define OMNI_PC_MAX_UPLOAD_BYTES 65535  // The most a message's length field holds.
+#define OMNI_PC_REPLY_TIMEOUT_MS 5000
+#define OMNI_PC_WAIT_STEP_MS 10        // How often a wait looks at the clock.
+#define OMNI_PC_SAVE_STEP_BYTES 16     // What one step of a save writes.
+#define OMNI_PC_AUDIO_CATCH_UP_MS 100  // The most audio the simulator makes up after a stop.
+#define OMNI_PC_DEVICE_NAME_BYTES 64   // Room for a name such as /dev/pts/12.

@@ -10,63 +10,26 @@
 
 #include "omni/defines.h"
 #include "omni/engine.hpp"
+#include "pc/report.hpp"
 #include "pc/wav.hpp"
 
 namespace {
-
-// Placeholders: nothing has been measured on the Seed3, so passing the Fit
-// check here says nothing about real speed.
-const omni::PlatformCosts kPlaceholderCosts = {
-    {OMNI_PC_PLACEHOLDER_COST_DRIVE, OMNI_PC_PLACEHOLDER_COST_EQ, OMNI_PC_PLACEHOLDER_COST_DELAY},
-    OMNI_PC_PLACEHOLDER_COST_OVERHEAD,
-    OMNI_PC_PLACEHOLDER_COST_LIMIT};
 
 const char* const kUsage =
     "usage: omni-render <config.json> <in.wav> <out.wav> [--strength 0..1] "
     "[--then <config2.json> <seconds>]\n";
 
-// Reads at most `limit` bytes.
-bool read_file(const std::string& path, std::size_t limit, std::string& out) {
-  std::ifstream file(path, std::ios::binary);
-  if (!file) return false;
-  out.clear();
-  char buffer[OMNI_PC_READ_CHUNK_BYTES];
-  while (out.size() < limit && file) {
-    file.read(buffer, static_cast<std::streamsize>(std::min(sizeof buffer, limit - out.size())));
-    out.append(buffer, static_cast<std::size_t>(file.gcount()));
-  }
-  return !file.bad();
-}
-
 bool load_config(const std::string& path, omni::Config& config) {
   std::string text;
-  if (!read_file(path, OMNI_CONFIG_MAX_BYTES + 1, text)) {
+  if (!omni::pc::read_file(path, OMNI_CONFIG_MAX_BYTES + 1, text)) {
     std::fprintf(stderr, "%s: cannot read the file\n", path.c_str());
     return false;
   }
   const omni::ConfigFault fault = omni::parse_config(text, config);
   if (!fault) return true;
 
-  std::size_t line = 1;
-  std::size_t column = 1;
-  for (std::size_t i = 0; i < fault.offset && i < text.size(); ++i) {
-    if (text[i] == '\n') {
-      ++line;
-      column = 1;
-    } else {
-      ++column;
-    }
-  }
-  const auto message = omni::describe(fault.error);
-  std::fprintf(stderr, "%s:%zu:%zu: %.*s", path.c_str(), line, column,
-               static_cast<int>(message.size()), message.data());
-  if (fault.effect != omni::ConfigFault::kNoEffect) {
-    std::fprintf(stderr, " (Effect %d)", fault.effect + 1);
-  }
-  if (!fault.key.empty()) {
-    std::fprintf(stderr, " (key \"%.*s\")", static_cast<int>(fault.key.size()), fault.key.data());
-  }
-  std::fprintf(stderr, "\n");
+  omni::pc::print_rejection(
+      path, text, {static_cast<std::uint8_t>(fault.error), fault.effect, fault.offset, fault.key});
   return false;
 }
 
@@ -121,7 +84,7 @@ bool parse_options(const std::vector<std::string>& args, Options& out) {
 // The recording at the pedal's sample rate, with a silent tail.
 bool load_recording(const std::string& path, std::vector<float>& audio) {
   std::string bytes;
-  if (!read_file(path, OMNI_PC_MAX_INPUT_BYTES + 1, bytes) ||
+  if (!omni::pc::read_file(path, OMNI_PC_MAX_INPUT_BYTES + 1, bytes) ||
       bytes.size() > OMNI_PC_MAX_INPUT_BYTES) {
     std::fprintf(
         stderr,
@@ -157,7 +120,7 @@ bool render(const omni::Config& first, const omni::Config* then, const Options& 
   }
 
   std::vector<float> memory(OMNI_PC_DELAY_FRAMES);
-  omni::Engine engine({memory.data(), memory.size()}, kPlaceholderCosts);
+  omni::Engine engine({memory.data(), memory.size()}, omni::pc::kPlaceholderCosts);
   engine.set_strength(static_cast<float>(options.strength));
   if (!start(engine, first)) return false;
   // Let the first crossfade and the Strength ramp finish on silence.

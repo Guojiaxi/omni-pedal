@@ -9,7 +9,9 @@ SAN := -fsanitize=address,undefined -fsanitize=float-cast-overflow -fno-sanitize
 TSAN := -fsanitize=thread -g -O1
 
 CORE_SRC := $(wildcard core/src/*.cpp)
-PC_LIB_SRC := $(filter-out pc/render.cpp,$(wildcard pc/*.cpp))
+# Each of these has a main(). The rest of pc/ is shared with the tests.
+PC_MAIN := pc/render.cpp pc/omni.cpp pc/omni_sim.cpp
+PC_LIB_SRC := $(filter-out $(PC_MAIN),$(wildcard pc/*.cpp))
 TEST_SRC := $(filter-out tests/fuzz_config.cpp,$(wildcard tests/*.cpp))
 HEADERS := $(wildcard core/include/omni/*.hpp core/include/omni/*.h core/src/*.hpp pc/*.hpp \
 	tests/*.hpp)
@@ -28,7 +30,9 @@ FORMAT_SRC := $(LINT_SRC) $(filter-out %/drive_fir.hpp,$(HEADERS))
 
 .PHONY: all test check check-symbols sanitize tsan fuzz lint lint-tools format hooks size clean
 
-all: $(LIB) $(BUILD)/tests $(if $(wildcard pc/render.cpp),$(BUILD)/omni-render)
+PROGRAMS := $(BUILD)/omni-render $(BUILD)/omni $(BUILD)/omni-sim
+
+all: $(LIB) $(BUILD)/tests $(PROGRAMS)
 
 $(BUILD)/core/%.o: core/src/%.cpp $(HEADERS)
 	@mkdir -p $(@D)
@@ -43,6 +47,12 @@ $(BUILD)/tests: $(TEST_SRC) $(PC_LIB_SRC) $(LIB) $(HEADERS)
 
 $(BUILD)/omni-render: pc/render.cpp $(PC_LIB_SRC) $(LIB) $(HEADERS)
 	$(CXX) $(HOST_FLAGS) -O2 pc/render.cpp $(PC_LIB_SRC) $(LIB) -o $@
+
+$(BUILD)/omni: pc/omni.cpp $(PC_LIB_SRC) $(LIB) $(HEADERS)
+	$(CXX) $(HOST_FLAGS) -O2 pc/omni.cpp $(PC_LIB_SRC) $(LIB) -o $@
+
+$(BUILD)/omni-sim: pc/omni_sim.cpp $(PC_LIB_SRC) $(LIB) $(HEADERS)
+	$(CXX) $(HOST_FLAGS) -O2 pc/omni_sim.cpp $(PC_LIB_SRC) $(LIB) -o $@
 
 # The pedal's core may not allocate, parse numbers through libc or use stdio.
 BANNED := \b(malloc|calloc|realloc|free|aligned_alloc)\b|operator (new|delete)|\bstrto(d|f|ld)\b|\batof\b|printf|scanf|ios_base|basic_(i|o|io)stream|std::(cin|cout|cerr|clog)
