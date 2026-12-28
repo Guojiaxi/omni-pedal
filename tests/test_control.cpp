@@ -304,6 +304,23 @@ TEST(an_upload_result_follows_a_reply_that_is_still_going_out) {
         both[1].contents == kEchoRecord);
 }
 
+TEST(a_reply_that_is_stuck_does_not_stall_a_message_already_arriving) {
+  FakeMemory memory;
+  Pedal pedal(memory);
+  pedal.usb.accept = 0;  // Nobody is reading.
+  pedal.usb.send(upload(1));
+  pedal.run(2);
+  pedal.usb.send(first(ask(2), 8));
+  pedal.run(100);  // The Upload's result is now waiting to go out.
+  pedal.usb.send(after(ask(2), 8));
+  pedal.run(2000);
+  pedal.usb.accept = SIZE_MAX;
+  pedal.run(5);
+  const std::vector<Reply> both = Pedal::replies(pedal.usb);
+  CHECK(both.size() == 2 && both[0].type == MessageType::kSaved && both[0].id == 1);
+  CHECK(both.size() == 2 && both[1].type == MessageType::kStatus && both[1].id == 2);
+}
+
 TEST(a_rejected_or_damaged_upload_does_not_change_the_sound) {
   FakeMemory memory_a;
   FakeMemory memory_b;

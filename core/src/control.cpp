@@ -93,15 +93,18 @@ void Control::poll(std::uint32_t now_ms, Panel panel) {
   for (std::size_t i = 0; i < port_count_; ++i) {
     Port& port = ports_[i];
     flush(port);
-    // A Link's next message waits until its reply is out.
-    for (int budget = OMNI_LINK_BYTES_PER_POLL; budget > 0 && port.reply_size == 0; --budget) {
+    for (int budget = OMNI_LINK_BYTES_PER_POLL; budget > 0 && listening(port); --budget) {
       std::uint8_t byte = 0;
       if (port.link->read(&byte, 1) == 0) break;
       handle(i, port.reader.push(byte, now_ms), panel);
     }
-    if (port.reply_size == 0) handle(i, port.reader.check_stall(now_ms), panel);
+    if (listening(port)) handle(i, port.reader.check_stall(now_ms), panel);
   }
 }
+
+// A Link's next message waits until its reply is out. A message already
+// arriving is read on, or leaving it unread would look like a stall.
+bool Control::listening(const Port& port) { return port.reply_size == 0 || port.reader.partway(); }
 
 void Control::advance_upload() {
   if (phase_ == Phase::kChanging && !engine_.changing()) {

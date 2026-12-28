@@ -48,6 +48,9 @@ class MessageReader {
   // Call regularly, so that a message that stops partway is noticed.
   Event check_stall(std::uint32_t now_ms);
 
+  // True once a marker has arrived and until that message ends or stalls.
+  [[nodiscard]] bool partway() const { return phase_ != Phase::kMarker; }
+
   // After any event but kNone, until the next push(). After kBadChecksum and
   // kStalled only the ID is set, and it may itself be damaged.
   [[nodiscard]] const Message& message() const { return message_; }

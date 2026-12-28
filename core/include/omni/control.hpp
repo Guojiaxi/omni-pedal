@@ -59,6 +59,7 @@ class Control {
     std::size_t reply_sent = 0;
   };
 
+  static bool listening(const Port& port);
   // Takes the Upload in progress to its reply.
   void advance_upload();
   void handle(std::size_t port_index, MessageReader::Event event, Panel panel);
