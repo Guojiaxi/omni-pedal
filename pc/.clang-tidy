@@ -1,0 +1,8 @@
+# Relaxes the root .clang-tidy for the PC tool, which does not run on the pedal.
+InheritParentConfig: true
+Checks:
+  # Messages go through printf, and a failed message has nowhere else to go.
+  - '-cppcoreguidelines-pro-type-vararg'
+  - '-cert-err33-c'
+  # File bytes are read as char and used as uint8_t.
+  - '-cppcoreguidelines-pro-type-reinterpret-cast'

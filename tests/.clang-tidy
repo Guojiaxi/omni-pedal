@@ -1,0 +1,20 @@
+# Relaxes the root .clang-tidy for tests.
+InheritParentConfig: true
+Checks:
+  # Tests spell out their numbers, so that a wrong define makes them fail.
+  - '-readability-magic-numbers'
+  # The small test runner uses macros, printf and static registration.
+  - '-cppcoreguidelines-pro-type-vararg'
+  - '-cert-err33-c'
+  - '-bugprone-throwing-static-initialization'
+  - '-cert-err58-cpp'
+  - '-cppcoreguidelines-avoid-non-const-global-variables'
+  - '-misc-use-anonymous-namespace'
+  - '-readability-function-cognitive-complexity'
+  # The fuzzer sizes each heap block exactly, so that overreads are caught.
+  - '-cppcoreguidelines-owning-memory'
+  - '-cppcoreguidelines-pro-type-reinterpret-cast'
+  # Configs in tests are easier to read with their escapes.
+  - '-modernize-raw-string-literal'
+CheckOptions:
+  readability-identifier-naming.MacroDefinitionPrefix: ''

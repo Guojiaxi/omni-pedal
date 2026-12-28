@@ -1,0 +1,86 @@
+# Omni's coding standard: the C++ Core Guidelines, the CERT C++ rules, and
+# clang-tidy's checks for bugs, performance and readability. Run it with
+# `make lint`. Every rule that is off has its reason here.
+Checks:
+  - '-*'
+  - 'bugprone-*'
+  - 'cert-*'
+  - 'clang-analyzer-*'
+  - 'concurrency-*'
+  - 'cppcoreguidelines-*'
+  - 'google-build-using-namespace'
+  - 'google-global-names-in-headers'
+  - 'misc-*'
+  - 'modernize-*'
+  - 'performance-*'
+  - 'portability-*'
+  - 'readability-*'
+
+  # Named values live in core/include/omni/defines.h as macros, by choice.
+  - '-cppcoreguidelines-macro-usage'
+  - '-modernize-macro-to-enum'
+  - '-cppcoreguidelines-macro-to-enum'
+  # Audio blocks are raw buffers, and bounds-checked access needs exceptions or
+  # a library. The sanitizer runs check bounds instead.
+  - '-cppcoreguidelines-pro-bounds-*'
+  - '-cppcoreguidelines-avoid-c-arrays'
+  - '-modernize-avoid-c-arrays'
+  # Unscoped enums, each in a namespace of its own, are the parameter indices.
+  - '-cppcoreguidelines-use-enum-class'
+  # Headers are used through the ones that include them.
+  - '-misc-include-cleaner'
+  # Short names such as x, n and b0 are usual in signal processing.
+  - '-readability-identifier-length'
+  # An (in, out) pair of buffers is usual in signal processing.
+  - '-bugprone-easily-swappable-parameters'
+  # Matters of taste, or already covered by clang-format.
+  - '-cppcoreguidelines-avoid-do-while'
+  - '-modernize-use-trailing-return-type'
+  - '-portability-avoid-pragma-once'
+  - '-readability-math-missing-parentheses'
+  - '-readability-trailing-comma'
+  # The same check as readability-magic-numbers.
+  - '-cppcoreguidelines-avoid-magic-numbers'
+
+WarningsAsErrors: '*'
+HeaderFilterRegex: '(^|/)(core|pc|tests)/'
+
+CheckOptions:
+  # Numbers without a name: halves, doubles, bytes and number bases only.
+  readability-magic-numbers.IgnoredIntegerValues: '1;2;3;4;8;10;16'
+  readability-magic-numbers.IgnoredFloatingPointValues: '0.5;1.0;2.0;10.0'
+  # Deleting the copy operations already rules out moving.
+  cppcoreguidelines-special-member-functions.AllowMissingMoveFunctionsWhenCopyIsDeleted: true
+  # A one-line `if (x) return y;` needs no braces.
+  readability-braces-around-statements.ShortStatementLines: 2
+  readability-function-cognitive-complexity.Threshold: 25
+  readability-implicit-bool-conversion.AllowPointerConditions: true
+  readability-simplify-boolean-expr.SimplifyDeMorgan: false
+  misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic: true
+  bugprone-implicit-widening-of-multiplication-result.IgnoreConstantIntExpr: true
+  # It reports buffers that are written to.
+  misc-const-correctness.AnalyzePointers: false
+
+  # Names
+  readability-identifier-naming.NamespaceCase: lower_case
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.TypeAliasCase: CamelCase
+  readability-identifier-naming.TemplateParameterCase: CamelCase
+  readability-identifier-naming.FunctionCase: lower_case
+  readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.MemberCase: lower_case
+  readability-identifier-naming.PrivateMemberCase: lower_case
+  readability-identifier-naming.PrivateMemberSuffix: _
+  readability-identifier-naming.EnumConstantCase: CamelCase
+  readability-identifier-naming.EnumConstantPrefix: k
+  readability-identifier-naming.ConstexprVariableCase: CamelCase
+  readability-identifier-naming.ConstexprVariablePrefix: k
+  readability-identifier-naming.GlobalConstantCase: CamelCase
+  readability-identifier-naming.GlobalConstantPrefix: k
+  readability-identifier-naming.ClassConstantCase: CamelCase
+  readability-identifier-naming.ClassConstantPrefix: k
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+  readability-identifier-naming.MacroDefinitionPrefix: OMNI_

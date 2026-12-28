@@ -19,7 +19,13 @@ FUZZ_SEED ?= 1
 LIB := $(BUILD)/libomni.a
 CORE_OBJ := $(CORE_SRC:core/src/%.cpp=$(BUILD)/core/%.o)
 
-.PHONY: all test check-symbols sanitize tsan fuzz size clean
+TIDY := .tools/clang_tidy/data/bin/clang-tidy
+FORMAT := .tools/clang_format/data/bin/clang-format
+LINT_SRC := $(CORE_SRC) $(wildcard pc/*.cpp tests/*.cpp)
+# drive_fir.hpp is generated.
+FORMAT_SRC := $(LINT_SRC) $(filter-out %/drive_fir.hpp,$(HEADERS))
+
+.PHONY: all test check check-symbols sanitize tsan fuzz lint lint-tools format size clean
 
 all: $(LIB) $(BUILD)/tests $(if $(wildcard pc/render.cpp),$(BUILD)/omni-render)
 
@@ -69,6 +75,23 @@ tsan: $(TEST_SRC) $(PC_LIB_SRC) $(CORE_SRC) $(HEADERS)
 	@mkdir -p $(BUILD)/tsan
 	$(CXX) $(HOST_FLAGS) $(TSAN) $(TEST_SRC) $(PC_LIB_SRC) $(CORE_SRC) -o $(BUILD)/tsan/tests
 	setarch -R $(BUILD)/tsan/tests
+
+# The coding standard: rules in .clang-tidy, layout in .clang-format.
+lint: lint-tools
+	$(FORMAT) --dry-run --Werror $(FORMAT_SRC)
+	@printf '%s\n' $(LINT_SRC) | xargs -P $$(nproc) -I{} \
+	  $(TIDY) --quiet {} -- -std=c++17 -Icore/include -I.
+	@echo "lint: the code follows the coding standard"
+
+lint-tools:
+	@$(PYTHON) tools/get_lint_tools.py
+
+# Rewrites the layout to match .clang-format.
+format: lint-tools
+	$(FORMAT) -i $(FORMAT_SRC)
+
+# Everything to pass before a commit.
+check: lint test sanitize
 
 size: $(LIB)
 	size -t $(LIB)

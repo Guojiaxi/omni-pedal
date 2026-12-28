@@ -13,8 +13,21 @@ make sanitize   # tests and a short fuzz run under AddressSanitizer and UBSan
 make fuzz       # 5 million fuzz inputs under the same sanitizers
 make tsan       # tests under ThreadSanitizer
 make size       # size of the core
+make lint       # check the code against the coding standard
+make format     # rewrite the layout to match it
+make check      # lint, test and sanitize: run this before a commit
 make clean
 ```
+
+## Coding standard
+
+`make lint` checks the code with clang-tidy and clang-format, and fails on any violation. The standard is the C++ Core Guidelines and the CERT C++ rules, plus clang-tidy's checks for bugs, performance, readability and naming.
+
+- `.clang-tidy` holds the rules, with a reason beside each one that is off. `pc/` and `tests/` relax a few more.
+- `.clang-format` holds the layout, which is Google's with lines of up to 100 characters.
+- The first run downloads both tools, at fixed versions, into `.tools/`. They need 64-bit x86 Linux, such as WSL.
+
+To allow one exception, put `// NOLINTNEXTLINE(rule-name)` above the line, with the reason.
 
 ## Hear a Config
 
