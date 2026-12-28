@@ -305,6 +305,27 @@ TEST(cap_holds_from_the_quietest_config_to_the_loudest) {
   }
 }
 
+// Feedback makes a held note grow for about a second, so a cap that only follows
+// the level stays slightly behind it all that time.
+TEST(cap_holds_while_echoes_build_up) {
+  const std::string echo = R"({"type":"delay","time_ms":50,"feedback":0.9,"mix":0.5})";
+  std::string eight = echo;
+  for (int i = 1; i < 8; ++i) eight += "," + echo;
+  struct Case {
+    std::string effects;
+    double amplitude;
+  };
+  for (const Case& c : {Case{R"({"type":"delay","time_ms":20,"feedback":0.95,"mix":0.5})", 1.0},
+                        Case{eight, 0.001}}) {
+    for (double hz : {82.0, 1000.0, 3000.0}) {
+      Pedal pedal;
+      CHECK(pedal.engine.load(config_of(c.effects)) == LoadResult::kAccepted);
+      const Excess excess = over_average_cap(pedal.play(sine(hz, c.amplitude, 144000)));
+      CHECK(excess.longest <= 4800);
+    }
+  }
+}
+
 TEST(cap_releases_to_bit_identical_sound) {
   Pedal pedal;
   pedal.play(sine(220.0, 1.0, 48000));

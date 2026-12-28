@@ -15,39 +15,30 @@ constexpr float kInputLimit = 1000.0F;
 
 }  // namespace
 
-void LoudnessCap::process(float* block, std::size_t frames) {
+float AverageCap::process(float x) {
   constexpr float kWindowFrames = static_cast<float>(kBuckets * kBucketFrames);
   constexpr float kShortFrames = static_cast<float>(kShortBuckets * kBucketFrames);
-  for (std::size_t n = 0; n < frames; ++n) {
-    float x = block[n];
-    if (!std::isfinite(x)) x = 0.0F;
-    if (x > kInputLimit) x = kInputLimit;
-    if (x < -kInputLimit) x = -kInputLimit;
-    buckets_[bucket_] += x * x;
+  buckets_[bucket_] += x * x;
 
-    // The 10 ms mean follows a sudden rise sooner than the 50 ms mean, so the
-    // gain is taken from whichever is louder. Only the 50 ms mean, which is what
-    // the cap is defined on, decides whether to act at all.
-    const float window = (window_rest_ + buckets_[bucket_]) / kWindowFrames;
-    float target = 1.0F;
-    if (window > kAverageCap * kAverageCap) {
-      const float recent = (short_rest_ + buckets_[bucket_]) / kShortFrames;
-      target = kAim / std::sqrt(recent > window ? recent : window);
-    }
-    gain_ += (target < gain_ ? kAttack : kRelease) * (target - gain_);
-    // The release never quite arrives by itself.
-    if (target >= 1.0F && gain_ > 0.999F) gain_ = 1.0F;
-
-    float y = gain_ * x;
-    if (y > kPeakCap) y = kPeakCap;
-    if (y < -kPeakCap) y = -kPeakCap;
-    block[n] = y;
-    if (++fill_ == kBucketFrames) next_bucket();
+  // The 10 ms mean follows a sudden rise sooner than the 50 ms mean, so the
+  // gain is taken from whichever is louder. Only the 50 ms mean, which is what
+  // the cap is defined on, decides whether to act at all.
+  const float window = (window_rest_ + buckets_[bucket_]) / kWindowFrames;
+  float target = 1.0F;
+  if (window > kAverageCap * kAverageCap) {
+    const float recent = (short_rest_ + buckets_[bucket_]) / kShortFrames;
+    target = kAim / std::sqrt(recent > window ? recent : window);
   }
+  gain_ += (target < gain_ ? kAttack : kRelease) * (target - gain_);
+  // The release never quite arrives by itself.
+  if (target >= 1.0F && gain_ > 0.999F) gain_ = 1.0F;
+
+  if (++fill_ == kBucketFrames) next_bucket();
+  return gain_ * x;
 }
 
 // Adds the sums afresh each time, so no rounding error can build up.
-void LoudnessCap::next_bucket() {
+void AverageCap::next_bucket() {
   fill_ = 0;
   bucket_ = (bucket_ + 1) % kBuckets;
   buckets_[bucket_] = 0.0F;
@@ -57,6 +48,19 @@ void LoudnessCap::next_bucket() {
     const float sum = buckets_[(bucket_ + kBuckets - age) % kBuckets];
     window_rest_ += sum;
     if (age < kShortBuckets) short_rest_ += sum;
+  }
+}
+
+void LoudnessCap::process(float* block, std::size_t frames) {
+  for (std::size_t n = 0; n < frames; ++n) {
+    float x = block[n];
+    if (!std::isfinite(x)) x = 0.0F;
+    if (x > kInputLimit) x = kInputLimit;
+    if (x < -kInputLimit) x = -kInputLimit;
+    float y = second_.process(first_.process(x));
+    if (y > kPeakCap) y = kPeakCap;
+    if (y < -kPeakCap) y = -kPeakCap;
+    block[n] = y;
   }
 }
 
