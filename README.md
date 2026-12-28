@@ -18,7 +18,7 @@ make size       # size of the core
 make lint       # check the code against the coding standard
 make format     # rewrite the layout to match it
 make hooks      # run lint before every commit, once per clone
-make check      # lint, test, sanitize and e2e: run this before a commit
+make check      # lint, test, sanitize, e2e and arm: run this before a commit
 make clean
 ```
 
