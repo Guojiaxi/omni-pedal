@@ -17,7 +17,7 @@ using omni::LoadResult;
 
 namespace {
 
-constexpr std::size_t kMemoryFrames = 2 * omni::kMaxEffects * 96000;
+constexpr std::size_t kMemoryFrames = 2 * OMNI_CONFIG_MAX_EFFECTS * 96000;
 const omni::PlatformCosts kFree = {{0.0F, 0.0F, 0.0F}, 0.0F, 1.0F};
 
 struct Pedal {
@@ -28,8 +28,8 @@ struct Pedal {
 
   std::vector<float> play(const std::vector<float>& in) {
     std::vector<float> out(in.size());
-    for (std::size_t at = 0; at < in.size(); at += omni::kMaxBlockFrames) {
-      const std::size_t n = std::min(in.size() - at, omni::kMaxBlockFrames);
+    for (std::size_t at = 0; at < in.size(); at += OMNI_MAX_BLOCK_FRAMES) {
+      const std::size_t n = std::min<std::size_t>(in.size() - at, OMNI_MAX_BLOCK_FRAMES);
       engine.process(in.data() + at, out.data() + at, n);
     }
     return out;
@@ -163,7 +163,7 @@ TEST(changing_configs_on_a_steady_note_does_not_jump) {
   };
   const auto note = sine(196.0, 0.05, 96000);
   constexpr std::size_t kChange = 48000;  // A multiple of the block size.
-  constexpr std::size_t kEnd = kChange + omni::kCrossfadeFrames;
+  constexpr std::size_t kEnd = kChange + OMNI_CROSSFADE_FRAMES;
   for (const auto& a : configs) {
     for (const auto& b : configs) {
       const auto alone = [&](const std::string& effects) {
@@ -188,9 +188,9 @@ TEST(changing_configs_on_a_steady_note_does_not_jump) {
       omni::Chain chain;
       chain.configure(next, {memory.data(), memory.size()});
       std::vector<float> fresh(note.begin() + kChange, note.begin() + kEnd);
-      const std::vector<float> wet(omni::kMaxBlockFrames, 1.0F);
-      for (std::size_t at = 0; at < fresh.size(); at += omni::kMaxBlockFrames) {
-        chain.process(&fresh[at], &fresh[at], wet.data(), omni::kMaxBlockFrames);
+      const std::vector<float> wet(OMNI_MAX_BLOCK_FRAMES, 1.0F);
+      for (std::size_t at = 0; at < fresh.size(); at += OMNI_MAX_BLOCK_FRAMES) {
+        chain.process(&fresh[at], &fresh[at], wet.data(), OMNI_MAX_BLOCK_FRAMES);
       }
       double difference = 0.0;
       for (std::size_t n = kChange; n < kEnd; ++n) {
@@ -199,7 +199,7 @@ TEST(changing_configs_on_a_steady_note_does_not_jump) {
       }
       const double alone_jump = std::max(largest_jump(from, 4800, from.size()),
                                          largest_jump(to, 4800, to.size()));
-      const double slope = difference / static_cast<double>(omni::kCrossfadeFrames);
+      const double slope = difference / static_cast<double>(OMNI_CROSSFADE_FRAMES);
       CHECK(largest_jump(out, kChange - 1, note.size()) <= alone_jump + slope);
     }
   }
@@ -301,7 +301,7 @@ TEST(cap_holds_from_the_quietest_config_to_the_loudest) {
                 static_cast<double>(excess.longest) / 48.0, db(static_cast<double>(peak(out))));
     CHECK(peak(out) <= kPeakLimit);
     CHECK(excess.longest <= 4800);
-    CHECK(excess.last < 48000 + omni::kCrossfadeFrames + 4800);
+    CHECK(excess.last < 48000 + OMNI_CROSSFADE_FRAMES + 4800);
   }
 }
 
@@ -344,10 +344,10 @@ TEST(load_and_process_on_two_threads) {
   std::atomic<bool> done{false};
   std::atomic<bool> bad{false};
   std::thread audio([&] {
-    float block[omni::kMaxBlockFrames];
-    const auto note = sine(196.0, 0.3, omni::kMaxBlockFrames);
+    float block[OMNI_MAX_BLOCK_FRAMES];
+    const auto note = sine(196.0, 0.3, OMNI_MAX_BLOCK_FRAMES);
     while (!done.load()) {
-      pedal.engine.process(note.data(), block, omni::kMaxBlockFrames);
+      pedal.engine.process(note.data(), block, OMNI_MAX_BLOCK_FRAMES);
       for (float v : block) {
         if (!(std::fabs(v) <= kPeakLimit)) bad.store(true);
       }

@@ -22,7 +22,7 @@ class Chain {
   void configure(const Config& config, DelayMemory memory);
 
   // `strength` holds one value from 0 (clean) to 1 (wet) per frame. `in` and
-  // `out` may be the same buffer. `frames` is at most kMaxBlockFrames.
+  // `out` may be the same buffer. `frames` is at most OMNI_MAX_BLOCK_FRAMES.
   void process(const float* in, float* out, const float* strength, std::size_t frames);
   void reset();
 
@@ -32,9 +32,9 @@ class Chain {
 
  private:
   using Stage = std::variant<Drive, Eq, Delay>;
-  static constexpr std::size_t kMaxLatency = kMaxEffects * Drive::kLatencyFrames;
+  static constexpr std::size_t kMaxLatency = OMNI_CONFIG_MAX_EFFECTS * Drive::kLatencyFrames;
 
-  Stage stages_[kMaxEffects];
+  Stage stages_[OMNI_CONFIG_MAX_EFFECTS];
   std::size_t count_ = 0;
   std::size_t latency_ = 0;
   std::size_t clean_position_ = 0;

@@ -5,11 +5,12 @@
 namespace omni {
 namespace {
 
-static_assert(sizeof(Engine) <= 6 * 1024, "Engine must stay small; delay lines live elsewhere");
+static_assert(sizeof(Engine) <= OMNI_ENGINE_SIZE_CEILING,
+              "Engine must stay small; delay lines live elsewhere");
 static_assert(std::atomic<float>::is_always_lock_free, "the audio interrupt must never wait");
 
-// Strength moves at most this much per sample: 10 ms from one end to the other.
-constexpr float kStrengthStep = 1.0F / 480.0F;
+// Strength moves at most this much per sample.
+constexpr float kStrengthStep = 1.0F / OMNI_STRENGTH_RAMP_FRAMES;
 
 bool reads_back(const Chain& chain, const Config& config) {
   if (chain.effect_count() != config.effect_count) return false;
@@ -50,14 +51,14 @@ LoadResult Engine::load(const Config& config) {
 }
 
 void Engine::process(const float* in, float* out, std::size_t frames) {
-  if (frames > kMaxBlockFrames) frames = kMaxBlockFrames;
-  float dry[kMaxBlockFrames];
+  if (frames > OMNI_MAX_BLOCK_FRAMES) frames = OMNI_MAX_BLOCK_FRAMES;
+  float dry[OMNI_MAX_BLOCK_FRAMES];
   std::memcpy(dry, in, frames * sizeof(float));
 
   float target = strength_.load(std::memory_order_relaxed);
   if (!(target > 0.0F)) target = 0.0F;
   if (target > 1.0F) target = 1.0F;
-  float strength[kMaxBlockFrames];
+  float strength[OMNI_MAX_BLOCK_FRAMES];
   for (std::size_t n = 0; n < frames; ++n) {
     const float left = target - smoothed_strength_;
     if (left > kStrengthStep) {
@@ -79,15 +80,15 @@ void Engine::process(const float* in, float* out, std::size_t frames) {
 
   chains_[active_].process(dry, out, strength, frames);
   if (phase == Phase::kFading) {
-    float next[kMaxBlockFrames];
+    float next[OMNI_MAX_BLOCK_FRAMES];
     chains_[active_ ^ 1U].process(dry, next, strength, frames);
     for (std::size_t n = 0; n < frames; ++n) {
-      if (fade_position_ < kCrossfadeFrames) ++fade_position_;
+      if (fade_position_ < OMNI_CROSSFADE_FRAMES) ++fade_position_;
       const float weight =
-          static_cast<float>(fade_position_) / static_cast<float>(kCrossfadeFrames);
+          static_cast<float>(fade_position_) / static_cast<float>(OMNI_CROSSFADE_FRAMES);
       out[n] = (1.0F - weight) * out[n] + weight * next[n];
     }
-    if (fade_position_ == kCrossfadeFrames) {
+    if (fade_position_ == OMNI_CROSSFADE_FRAMES) {
       active_ ^= 1U;
       // Hands the old chain back to the main loop, so it comes last.
       phase_.store(Phase::kIdle, std::memory_order_release);

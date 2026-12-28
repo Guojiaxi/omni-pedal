@@ -3,12 +3,13 @@
 // stopband -60.4 dB from 32 kHz, ripple 0.0095 dB to 16 kHz.
 #pragma once
 
-#include <cstddef>
+#include "omni/defines.h"
 
 namespace omni {
 
-inline constexpr std::size_t kDriveFirTaps = 49;
-inline constexpr float kDriveFir[kDriveFirTaps] = {
+static_assert(OMNI_DRIVE_FIR_TAPS == 49, "rerun tools/gen_fir.py");
+
+inline constexpr float kDriveFir[OMNI_DRIVE_FIR_TAPS] = {
     0.000000000e+00F, -3.160130160e-04F, -7.391591900e-04F, -7.990347770e-04F,
     0.000000000e+00F, 1.616395208e-03F, 3.095642861e-03F, 2.894867970e-03F,
     0.000000000e+00F, -4.794223846e-03F, -8.542823102e-03F, -7.529612486e-03F,

@@ -8,12 +8,11 @@
 
 namespace omni {
 
-// Distortion with 4x oversampling, a tone control and an output level.
+// Distortion with oversampling, a tone control and an output level.
 class Drive {
  public:
-  static constexpr std::size_t kOversample = 4;
-  // Both filters are linear phase, each (taps - 1) / 2 samples late at 4x.
-  static constexpr std::size_t kLatencyFrames = (kDriveFirTaps - 1) / kOversample;
+  // Both filters are linear phase, each (taps - 1) / 2 samples late at the higher rate.
+  static constexpr std::size_t kLatencyFrames = (OMNI_DRIVE_FIR_TAPS - 1) / OMNI_DRIVE_OVERSAMPLE;
 
   void configure(const EffectConfig& config);
   void process(float* block, std::size_t frames);
@@ -22,8 +21,8 @@ class Drive {
   std::size_t latency() const { return kLatencyFrames; }
 
  private:
-  static constexpr std::size_t kUpHistory = (kDriveFirTaps - 1) / kOversample;
-  static constexpr std::size_t kDownHistory = kDriveFirTaps - 1;
+  static constexpr std::size_t kUpHistory = (OMNI_DRIVE_FIR_TAPS - 1) / OMNI_DRIVE_OVERSAMPLE;
+  static constexpr std::size_t kDownHistory = OMNI_DRIVE_FIR_TAPS - 1;
 
   float gain_ = 0.0F;
   float tone_ = 0.0F;

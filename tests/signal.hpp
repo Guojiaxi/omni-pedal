@@ -37,9 +37,9 @@ inline double db(double ratio) { return 20.0 * std::log10(ratio < 1e-12 ? 1e-12 
 // Runs anything with process(float*, size_t) in pedal-sized blocks.
 template <typename Effect>
 std::vector<float> run(Effect& effect, std::vector<float> x) {
-  for (std::size_t at = 0; at < x.size(); at += omni::kMaxBlockFrames) {
+  for (std::size_t at = 0; at < x.size(); at += OMNI_MAX_BLOCK_FRAMES) {
     const std::size_t left = x.size() - at;
-    effect.process(x.data() + at, left < omni::kMaxBlockFrames ? left : omni::kMaxBlockFrames);
+    effect.process(x.data() + at, left < OMNI_MAX_BLOCK_FRAMES ? left : OMNI_MAX_BLOCK_FRAMES);
   }
   return x;
 }

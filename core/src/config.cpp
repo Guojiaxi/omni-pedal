@@ -3,21 +3,24 @@
 namespace omni {
 namespace {
 
-static_assert(sizeof(Config) <= 320, "Config must stay small enough to copy on the stack");
+static_assert(sizeof(Config) <= OMNI_CONFIG_SIZE_CEILING,
+              "Config must stay small enough to copy on the stack");
+
+static_assert(OMNI_CONFIG_VERSION == 1, "Number::is_one is how the parser checks the version");
 
 constexpr std::string_view kTopKeys[] = {"version", "name", "layout", "effects"};
 enum TopKey { kVersion, kName, kLayout, kEffects, kTopKeyCount };
 constexpr std::string_view kTypeKey = "type";
 
 // A decoded JSON string. Nothing the schema accepts is longer than a name or
-// holds a byte above 0x7F, so anything else is only marked as unmatchable.
+// holds a byte above OMNI_ASCII_LAST, so anything else is only marked as unmatchable.
 struct Text {
-  char data[kMaxNameLength];
+  char data[OMNI_CONFIG_MAX_NAME_LENGTH];
   std::uint8_t size = 0;
   bool unmatchable = false;
 
   void push(std::uint32_t code) {
-    if (code > 0x7F || size == kMaxNameLength) {
+    if (code > OMNI_ASCII_LAST || size == OMNI_CONFIG_MAX_NAME_LENGTH) {
       unmatchable = true;
     } else {
       data[size++] = static_cast<char>(code);
@@ -43,15 +46,16 @@ int hex_value(char c) {
   return -1;
 }
 
-// mantissa * 10^exponent. Powers of ten up to 1e22 are exact in a double, so
-// the few roundings here are far smaller than one float ulp.
+// mantissa * 10^exponent. Each power used is exact in a double, so the few
+// roundings here are far smaller than one float ulp.
 float scale(std::uint64_t mantissa, int digits, int exponent) {
-  constexpr float kHuge = 1.0e38F;  // Beyond every range.
-  if (mantissa == 0 || exponent + digits < -50) return 0.0F;
-  if (exponent + digits > 38) return kHuge;
+  if (mantissa == 0 || exponent + digits < OMNI_NUMBER_MIN_MAGNITUDE) return 0.0F;
+  if (exponent + digits > OMNI_NUMBER_MAX_MAGNITUDE) return OMNI_NUMBER_HUGE;
   double value = static_cast<double>(mantissa);
   while (exponent != 0) {
-    const int step = exponent > 22 ? 22 : (exponent < -22 ? -22 : exponent);
+    const int step = exponent > OMNI_NUMBER_EXACT_POWER    ? OMNI_NUMBER_EXACT_POWER
+                     : exponent < -OMNI_NUMBER_EXACT_POWER ? -OMNI_NUMBER_EXACT_POWER
+                                                           : exponent;
     double power = 1.0;
     for (int i = 0; i < (step < 0 ? -step : step); ++i) power *= 10.0;
     value = step < 0 ? value / power : value * power;
@@ -65,7 +69,7 @@ class Parser {
   explicit Parser(std::string_view text) : text_(text) {}
 
   ConfigFault parse(Config& out) {
-    if (text_.size() > kMaxConfigBytes) {
+    if (text_.size() > OMNI_CONFIG_MAX_BYTES) {
       fail(ConfigError::kTooLarge, 0);
     } else if (config()) {
       out = config_;
@@ -119,7 +123,7 @@ class Parser {
         ++pos_;
         return true;
       }
-      if (c < 0x20) return syntax();
+      if (c < OMNI_ASCII_FIRST_PRINTABLE) return syntax();
       ++pos_;
       if (c != '\\') {
         out.push(c);
@@ -144,7 +148,7 @@ class Parser {
       default: return fail(ConfigError::kSyntax, pos_ - 1);
     }
     std::uint32_t code = 0;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < OMNI_JSON_UNICODE_DIGITS; ++i) {
       const int digit = pos_ < text_.size() ? hex_value(text_[pos_]) : -1;
       if (digit < 0) return syntax();
       code = code * 16 + static_cast<std::uint32_t>(digit);
@@ -161,14 +165,13 @@ class Parser {
     if (minus) ++pos_;
     if (!at_digit()) return syntax();
 
-    constexpr int kKeptDigits = 19;  // As many as always fit in 64 bits.
     std::uint64_t mantissa = 0;
     int digits = 0;
     int exponent = 0;
     bool dropped = false;
     const auto take = [&](bool fraction) {
       const auto digit = static_cast<std::uint64_t>(text_[pos_++] - '0');
-      if (digits == kKeptDigits) {
+      if (digits == OMNI_NUMBER_KEPT_DIGITS) {
         dropped = dropped || digit != 0;
         if (!fraction) ++exponent;
         return;
@@ -195,7 +198,7 @@ class Parser {
       if (!at_digit()) return syntax();
       int power = 0;
       while (at_digit()) {
-        if (power < 100000) power = power * 10 + (text_[pos_] - '0');
+        if (power < OMNI_NUMBER_EXPONENT_STOP) power = power * 10 + (text_[pos_] - '0');
         ++pos_;
       }
       exponent += down ? -power : power;
@@ -282,7 +285,8 @@ class Parser {
     if (!string(text)) return false;
     bool printable = !text.unmatchable && text.size > 0;
     for (std::size_t i = 0; i < text.size; ++i) {
-      printable = printable && text.data[i] >= 0x20 && text.data[i] <= 0x7E;
+      printable = printable && text.data[i] >= OMNI_ASCII_FIRST_PRINTABLE &&
+                  text.data[i] <= OMNI_ASCII_LAST_PRINTABLE;
       config_.name[i] = text.data[i];
     }
     config_.name[text.size] = '\0';
@@ -295,7 +299,9 @@ class Parser {
     if (consume(']')) return fail(ConfigError::kNoEffects, pos_ - 1);
     do {
       skip_space();
-      if (config_.effect_count == kMaxEffects) return fail(ConfigError::kTooManyEffects, pos_);
+      if (config_.effect_count == OMNI_CONFIG_MAX_EFFECTS) {
+        return fail(ConfigError::kTooManyEffects, pos_);
+      }
       effect_ = static_cast<std::int8_t>(config_.effect_count);
       const std::string_view outer = key_;
       key_ = {};
@@ -315,7 +321,7 @@ class Parser {
     std::uint16_t key_offset;
     std::uint16_t value_offset;
   };
-  static constexpr std::size_t kMaxMembers = kEffectTypeCount * kMaxParams;
+  static constexpr std::size_t kMaxMembers = kEffectTypeCount * OMNI_EFFECT_MAX_PARAMS;
 
   static std::string_view known_param(const Text& key) {
     for (std::size_t t = 0; t < kEffectTypeCount; ++t) {

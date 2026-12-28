@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
-"""Writes core/include/omni/drive_fir.hpp: the drive's 4x oversampling filter.
+"""Writes core/include/omni/drive_fir.hpp: the drive's oversampling filter.
 
-A linear-phase Kaiser low-pass at 192 kHz, used both to raise the rate and to
-lower it again. Run from the repository root; the output is committed.
+A linear-phase Kaiser low-pass, used both to raise the rate and to lower it
+again. Its settings are in core/include/omni/defines.h. The output is committed.
 """
 import cmath
 import math
 import pathlib
+import re
 
-RATE = 192000.0
-TAPS = 49
-CUTOFF = 24000.0
-STOP = 32000.0
-PASS = 16000.0
-ATTENUATION_DB = 60.0
+INCLUDE = pathlib.Path(__file__).resolve().parent.parent / "core/include/omni"
+
+
+def define(name):
+    text = (INCLUDE / "defines.h").read_text(encoding="utf-8")
+    return int(re.search(rf"^#define {name} (\d+)\b", text, re.MULTILINE).group(1))
+
+
+RATE = float(define("OMNI_SAMPLE_RATE_HZ") * define("OMNI_DRIVE_OVERSAMPLE"))
+TAPS = define("OMNI_DRIVE_FIR_TAPS")
+CUTOFF = float(define("OMNI_DRIVE_FIR_CUTOFF_HZ"))
+STOP = float(define("OMNI_DRIVE_FIR_STOP_HZ"))
+PASS = float(define("OMNI_DRIVE_FIR_PASS_HZ"))
+ATTENUATION_DB = float(define("OMNI_DRIVE_FIR_STOP_DB"))
 
 
 def bessel_i0(x):
@@ -71,14 +80,13 @@ def main():
         f"cutoff {CUTOFF / 1000:.0f} kHz,\n"
         f"// stopband {stopband:.1f} dB from {STOP / 1000:.0f} kHz, ripple {ripple:.4f} dB "
         f"to {PASS / 1000:.0f} kHz.\n"
-        "#pragma once\n\n#include <cstddef>\n\nnamespace omni {\n\n"
-        f"inline constexpr std::size_t kDriveFirTaps = {TAPS};\n"
-        "inline constexpr float kDriveFir[kDriveFirTaps] = {\n    "
+        "#pragma once\n\n#include \"omni/defines.h\"\n\nnamespace omni {\n\n"
+        f"static_assert(OMNI_DRIVE_FIR_TAPS == {TAPS}, \"rerun tools/gen_fir.py\");\n\n"
+        "inline constexpr float kDriveFir[OMNI_DRIVE_FIR_TAPS] = {\n    "
         + ",\n    ".join(rows)
         + ",\n};\n\n}  // namespace omni\n"
     )
-    path = pathlib.Path(__file__).resolve().parent.parent / "core/include/omni/drive_fir.hpp"
-    path.write_text(text, newline="\n")
+    (INCLUDE / "drive_fir.hpp").write_text(text, newline="\n")
 
 
 if __name__ == "__main__":

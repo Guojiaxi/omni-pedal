@@ -23,7 +23,7 @@ class Eq {
   };
 
   float values_[eq::kCount] = {};
-  Biquad bands_[3] = {};
+  Biquad bands_[OMNI_EQ_BANDS] = {};
 };
 
 }  // namespace omni

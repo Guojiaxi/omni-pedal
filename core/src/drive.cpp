@@ -6,12 +6,11 @@
 namespace omni {
 namespace {
 
-constexpr float kTwoPi = 6.283185307F;
-
 float shape(float x) {
-  x = x > 3.0F ? 3.0F : (x < -3.0F ? -3.0F : x);
+  if (x > OMNI_DRIVE_SHAPE_LIMIT) x = OMNI_DRIVE_SHAPE_LIMIT;
+  if (x < -OMNI_DRIVE_SHAPE_LIMIT) x = -OMNI_DRIVE_SHAPE_LIMIT;
   const float square = x * x;
-  return x * (27.0F + square) / (27.0F + 9.0F * square);
+  return x * (OMNI_DRIVE_SHAPE_A + square) / (OMNI_DRIVE_SHAPE_A + OMNI_DRIVE_SHAPE_B * square);
 }
 
 }  // namespace
@@ -20,10 +19,13 @@ void Drive::configure(const EffectConfig& config) {
   gain_ = config.values[drive::kGain];
   tone_ = config.values[drive::kTone];
   level_db_ = config.values[drive::kLevelDb];
-  input_gain_ = std::pow(10.0F, 2.0F * gain_);  // 0 to 40 dB.
-  output_gain_ = std::pow(10.0F, level_db_ / 20.0F);
-  const float cutoff = 800.0F * std::pow(15.0F, tone_);  // 800 Hz to 12 kHz.
-  tone_coefficient_ = 1.0F - std::exp(-kTwoPi * cutoff / kSampleRate);
+  input_gain_ = std::pow(10.0F, OMNI_DRIVE_FULL_GAIN_DB / OMNI_DB_PER_DECADE * gain_);
+  output_gain_ = std::pow(10.0F, level_db_ / OMNI_DB_PER_DECADE);
+  const float cutoff =
+      OMNI_DRIVE_TONE_DARKEST_HZ *
+      std::pow(OMNI_DRIVE_TONE_BRIGHTEST_HZ / OMNI_DRIVE_TONE_DARKEST_HZ, tone_);
+  tone_coefficient_ = 1.0F - std::exp(-static_cast<float>(OMNI_TWO_PI) * cutoff /
+                                      static_cast<float>(OMNI_SAMPLE_RATE_HZ));
   reset();
 }
 
@@ -43,33 +45,35 @@ EffectConfig Drive::config() const {
 
 void Drive::process(float* block, std::size_t frames) {
   // Each filter reads a history followed by this block, so neither wraps.
-  float input[kUpHistory + kMaxBlockFrames];
-  float shaped[kDownHistory + kOversample * kMaxBlockFrames];
+  float input[kUpHistory + OMNI_MAX_BLOCK_FRAMES];
+  float shaped[kDownHistory + OMNI_DRIVE_OVERSAMPLE * OMNI_MAX_BLOCK_FRAMES];
   std::memcpy(input, up_history_, sizeof up_history_);
   std::memcpy(input + kUpHistory, block, frames * sizeof(float));
   std::memcpy(shaped, down_history_, sizeof down_history_);
 
   float* next = shaped + kDownHistory;
   for (std::size_t n = 0; n < frames; ++n) {
-    for (std::size_t phase = 0; phase < kOversample; ++phase) {
+    for (std::size_t phase = 0; phase < OMNI_DRIVE_OVERSAMPLE; ++phase) {
       float sum = 0.0F;
       const float* sample = input + kUpHistory + n;
-      for (std::size_t k = phase; k < kDriveFirTaps; k += kOversample) sum += kDriveFir[k] * *sample--;
+      for (std::size_t k = phase; k < OMNI_DRIVE_FIR_TAPS; k += OMNI_DRIVE_OVERSAMPLE) {
+        sum += kDriveFir[k] * *sample--;
+      }
       // Inserting zeros divides the level by the oversampling factor.
-      *next++ = shape(input_gain_ * static_cast<float>(kOversample) * sum);
+      *next++ = shape(input_gain_ * static_cast<float>(OMNI_DRIVE_OVERSAMPLE) * sum);
     }
   }
 
   for (std::size_t n = 0; n < frames; ++n) {
-    const float* newest = shaped + kDownHistory + kOversample * n;
+    const float* newest = shaped + kDownHistory + OMNI_DRIVE_OVERSAMPLE * n;
     float sum = 0.0F;
-    for (std::size_t k = 0; k < kDriveFirTaps; ++k) sum += kDriveFir[k] * *(newest - k);
+    for (std::size_t k = 0; k < OMNI_DRIVE_FIR_TAPS; ++k) sum += kDriveFir[k] * *(newest - k);
     tone_state_ += tone_coefficient_ * (sum - tone_state_);
     block[n] = output_gain_ * tone_state_;
   }
 
   std::memcpy(up_history_, input + frames, sizeof up_history_);
-  std::memcpy(down_history_, shaped + kOversample * frames, sizeof down_history_);
+  std::memcpy(down_history_, shaped + OMNI_DRIVE_OVERSAMPLE * frames, sizeof down_history_);
 }
 
 }  // namespace omni

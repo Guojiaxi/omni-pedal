@@ -46,6 +46,7 @@ See [Config in the design](docs/design.md#config). Examples are in `examples/`.
 
 | Path | Contents |
 |---|---|
+| `core/include/omni/defines.h` | Every range, limit and tuning value, by category |
 | `core/` | Parser, Effects, chain, loudness cap and engine. No heap, exceptions or platform headers |
 | `pc/` | WAV files and `omni-render` |
 | `tests/` | Test runner and parser fuzzer |

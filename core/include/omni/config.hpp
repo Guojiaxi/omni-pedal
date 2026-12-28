@@ -4,12 +4,9 @@
 #include <cstdint>
 #include <string_view>
 
-namespace omni {
+#include "omni/defines.h"
 
-inline constexpr std::size_t kMaxConfigBytes = 4096;
-inline constexpr std::size_t kMaxNameLength = 32;
-inline constexpr std::size_t kMaxEffects = 8;
-inline constexpr std::size_t kMaxParams = 7;
+namespace omni {
 
 enum class EffectType : std::uint8_t { kDrive, kEq, kDelay };
 inline constexpr std::size_t kEffectTypeCount = 3;
@@ -34,7 +31,7 @@ struct ParamSpec {
 struct EffectSpec {
   std::string_view type;
   std::uint8_t param_count;
-  ParamSpec params[kMaxParams];
+  ParamSpec params[OMNI_EFFECT_MAX_PARAMS];
 };
 
 // The only place that names an Effect's parameters and ranges. The parser,
@@ -43,16 +40,16 @@ const EffectSpec& spec(EffectType type);
 
 struct EffectConfig {
   EffectType type;
-  float values[kMaxParams];
+  float values[OMNI_EFFECT_MAX_PARAMS];
 };
 
 enum class LayoutId : std::uint8_t { kStandard };
 
 struct Config {
-  char name[kMaxNameLength + 1];
+  char name[OMNI_CONFIG_MAX_NAME_LENGTH + 1];
   LayoutId layout;
   std::uint8_t effect_count;
-  EffectConfig effects[kMaxEffects];
+  EffectConfig effects[OMNI_CONFIG_MAX_EFFECTS];
 };
 
 enum class ConfigError : std::uint8_t {

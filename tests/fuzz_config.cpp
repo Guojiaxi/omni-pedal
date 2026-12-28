@@ -22,10 +22,10 @@ std::uint64_t g_outcomes[32];
 
 void require_valid(const omni::Config& c) {
   const std::size_t length = strnlen(c.name, sizeof c.name);
-  REQUIRE(length >= 1 && length <= omni::kMaxNameLength);
+  REQUIRE(length >= 1 && length <= OMNI_CONFIG_MAX_NAME_LENGTH);
   for (std::size_t i = 0; i < length; ++i) REQUIRE(c.name[i] >= 0x20 && c.name[i] <= 0x7E);
   REQUIRE(c.layout == omni::LayoutId::kStandard);
-  REQUIRE(c.effect_count >= 1 && c.effect_count <= omni::kMaxEffects);
+  REQUIRE(c.effect_count >= 1 && c.effect_count <= OMNI_CONFIG_MAX_EFFECTS);
   for (int e = 0; e < c.effect_count; ++e) {
     const omni::EffectConfig& effect = c.effects[e];
     REQUIRE(static_cast<std::size_t>(effect.type) < omni::kEffectTypeCount);
@@ -74,7 +74,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     REQUIRE(std::memcmp(&out, untouched, sizeof out) == 0);
     REQUIRE(fault.offset <= size);
     REQUIRE(fault.effect >= omni::ConfigFault::kNoEffect &&
-            fault.effect < static_cast<int>(omni::kMaxEffects));
+            fault.effect < static_cast<int>(OMNI_CONFIG_MAX_EFFECTS));
   } else {
     require_valid(out);
     const std::string again = emit(out);

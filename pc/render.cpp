@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "omni/defines.h"
 #include "omni/engine.hpp"
 #include "pc/wav.hpp"
 
@@ -14,10 +15,10 @@ namespace {
 
 // Placeholders: nothing has been measured on the Seed3, so passing the Fit
 // check here says nothing about real speed.
-const omni::PlatformCosts kPlaceholderCosts = {{0.04F, 0.01F, 0.01F}, 0.02F, 0.4F};
-// Room in each chain's half for eight of the longest delays.
-constexpr std::size_t kPlaceholderDelayFrames = 2 * omni::kMaxEffects * 96000;
-constexpr std::size_t kTailFrames = 2 * 48000;
+const omni::PlatformCosts kPlaceholderCosts = {
+    {OMNI_PC_PLACEHOLDER_COST_DRIVE, OMNI_PC_PLACEHOLDER_COST_EQ, OMNI_PC_PLACEHOLDER_COST_DELAY},
+    OMNI_PC_PLACEHOLDER_COST_OVERHEAD,
+    OMNI_PC_PLACEHOLDER_COST_LIMIT};
 
 const char* const kUsage =
     "usage: omni-render <config.json> <in.wav> <out.wav> [--strength 0..1] "
@@ -28,7 +29,7 @@ bool read_file(const std::string& path, std::size_t limit, std::string& out) {
   std::ifstream file(path, std::ios::binary);
   if (!file) return false;
   out.clear();
-  char buffer[65536];
+  char buffer[OMNI_PC_READ_CHUNK_BYTES];
   while (out.size() < limit && file) {
     file.read(buffer, static_cast<std::streamsize>(std::min(sizeof buffer, limit - out.size())));
     out.append(buffer, static_cast<std::size_t>(file.gcount()));
@@ -38,7 +39,7 @@ bool read_file(const std::string& path, std::size_t limit, std::string& out) {
 
 bool load_config(const std::string& path, omni::Config& config) {
   std::string text;
-  if (!read_file(path, omni::kMaxConfigBytes + 1, text)) {
+  if (!read_file(path, OMNI_CONFIG_MAX_BYTES + 1, text)) {
     std::fprintf(stderr, "%s: cannot read the file\n", path.c_str());
     return false;
   }
@@ -103,7 +104,7 @@ int main(int argc, char** argv) {
     if (arg == "--strength" && i + 1 < argc && parse_number(argv[i + 1], 0.0, 1.0, strength)) {
       ++i;
     } else if (arg == "--then" && i + 2 < argc &&
-               parse_number(argv[i + 2], 0.0, 1.0e6, then_seconds)) {
+               parse_number(argv[i + 2], 0.0, OMNI_PC_MAX_CHANGE_SECONDS, then_seconds)) {
       then_path = argv[i + 1];
       i += 2;
     } else if (arg.rfind("--", 0) == 0) {
@@ -124,10 +125,13 @@ int main(int argc, char** argv) {
   if (!load_config(paths[0], first)) return 1;
   if (!then_path.empty() && !load_config(then_path, second)) return 1;
 
-  constexpr std::size_t kMaxInputBytes = 256U * 1024U * 1024U;
   std::string bytes;
-  if (!read_file(paths[1], kMaxInputBytes + 1, bytes) || bytes.size() > kMaxInputBytes) {
-    std::fprintf(stderr, "%s: cannot read the file, or it is over 256 MB\n", paths[1].c_str());
+  if (!read_file(paths[1], OMNI_PC_MAX_INPUT_BYTES + 1, bytes) ||
+      bytes.size() > OMNI_PC_MAX_INPUT_BYTES) {
+    std::fprintf(stderr,
+                 "%s: cannot read the file, or it is over " OMNI_STRINGIZE(
+                     OMNI_PC_MAX_INPUT_MB) " MB\n",
+                 paths[1].c_str());
     return 1;
   }
   omni::pc::Audio input;
@@ -137,12 +141,12 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "%s: %s\n", paths[1].c_str(), problem.c_str());
     return 1;
   }
-  std::vector<float> audio = omni::pc::resample(input.samples, input.rate, 48000);
-  audio.resize(audio.size() + kTailFrames, 0.0F);
+  std::vector<float> audio = omni::pc::resample(input.samples, input.rate, OMNI_SAMPLE_RATE_HZ);
+  audio.resize(audio.size() + OMNI_PC_TAIL_SECONDS * OMNI_SAMPLE_RATE_HZ, 0.0F);
 
   std::size_t change_at = audio.size();
   if (!then_path.empty()) {
-    const double frame = then_seconds * 48000.0;
+    const double frame = then_seconds * OMNI_SAMPLE_RATE_HZ;
     if (frame >= static_cast<double>(audio.size())) {
       std::fprintf(stderr, "--then: the recording and its tail end before %g s\n", then_seconds);
       return 1;
@@ -150,28 +154,28 @@ int main(int argc, char** argv) {
     change_at = static_cast<std::size_t>(frame);
   }
 
-  std::vector<float> memory(kPlaceholderDelayFrames);
+  std::vector<float> memory(OMNI_PC_DELAY_FRAMES);
   omni::Engine engine({memory.data(), memory.size()}, kPlaceholderCosts);
   engine.set_strength(static_cast<float>(strength));
   if (!start(engine, first)) return 1;
   // Let the first crossfade and the Strength ramp finish on silence.
-  float silence[omni::kMaxBlockFrames] = {};
-  for (std::size_t n = 0; n < 2 * omni::kCrossfadeFrames; n += omni::kMaxBlockFrames) {
-    float unused[omni::kMaxBlockFrames];
-    engine.process(silence, unused, omni::kMaxBlockFrames);
+  float silence[OMNI_MAX_BLOCK_FRAMES] = {};
+  for (std::size_t n = 0; n < 2 * OMNI_CROSSFADE_FRAMES; n += OMNI_MAX_BLOCK_FRAMES) {
+    float unused[OMNI_MAX_BLOCK_FRAMES];
+    engine.process(silence, unused, OMNI_MAX_BLOCK_FRAMES);
   }
 
   bool changed = false;
-  for (std::size_t at = 0; at < audio.size(); at += omni::kMaxBlockFrames) {
+  for (std::size_t at = 0; at < audio.size(); at += OMNI_MAX_BLOCK_FRAMES) {
     if (!changed && at >= change_at) {
       if (!start(engine, second)) return 1;
       changed = true;
     }
-    const std::size_t frames = std::min(audio.size() - at, omni::kMaxBlockFrames);
+    const std::size_t frames = std::min<std::size_t>(audio.size() - at, OMNI_MAX_BLOCK_FRAMES);
     engine.process(&audio[at], &audio[at], frames);
   }
 
-  const std::vector<std::uint8_t> encoded = omni::pc::encode_wav24({48000, audio});
+  const std::vector<std::uint8_t> encoded = omni::pc::encode_wav24({OMNI_SAMPLE_RATE_HZ, audio});
   std::ofstream file(paths[2], std::ios::binary);
   file.write(reinterpret_cast<const char*>(encoded.data()),
              static_cast<std::streamsize>(encoded.size()));
@@ -183,6 +187,6 @@ int main(int argc, char** argv) {
   float peak = 0.0F;
   for (float x : audio) peak = std::max(peak, x < 0.0F ? -x : x);
   std::printf("%s: %.2f s, peak %.4f of full scale\n", paths[2].c_str(),
-              static_cast<double>(audio.size()) / 48000.0, static_cast<double>(peak));
+              static_cast<double>(audio.size()) / OMNI_SAMPLE_RATE_HZ, static_cast<double>(peak));
   return 0;
 }

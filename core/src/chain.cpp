@@ -57,7 +57,7 @@ void Chain::process(const float* in, float* out, const float* strength, std::siz
     if (out != in) std::memcpy(out, in, frames * sizeof(float));
     return;
   }
-  float wet[kMaxBlockFrames];
+  float wet[OMNI_MAX_BLOCK_FRAMES];
   std::memcpy(wet, in, frames * sizeof(float));
   for (std::size_t i = 0; i < count_; ++i) {
     with(stages_[i], [&](auto& effect) { effect.process(wet, frames); });

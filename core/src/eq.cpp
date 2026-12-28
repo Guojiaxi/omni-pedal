@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-#include "omni/audio.hpp"
+#include "omni/defines.h"
 
 namespace omni {
 namespace {
@@ -13,12 +13,14 @@ struct Design {
   double a, cosine, sine;
 
   Design(float hz, float db)
-      : a(std::pow(10.0, static_cast<double>(db) / 40.0)),
+      // The cookbook's A is the square root of the band's gain.
+      : a(std::pow(10.0, static_cast<double>(db) /
+                         (2.0 * static_cast<double>(OMNI_DB_PER_DECADE)))),
         cosine(std::cos(angle(hz))),
         sine(std::sin(angle(hz))) {}
 
   static double angle(float hz) {
-    return 6.283185307179586 * static_cast<double>(hz) / static_cast<double>(kSampleRate);
+    return OMNI_TWO_PI * static_cast<double>(hz) / static_cast<double>(OMNI_SAMPLE_RATE_HZ);
   }
 };
 
@@ -27,9 +29,8 @@ struct Coefficients {
 };
 
 Coefficients peak(float hz, float db) {
-  constexpr double kQ = 0.9;
   const Design d(hz, db);
-  const double alpha = d.sine / (2.0 * kQ);
+  const double alpha = d.sine / (2.0 * OMNI_EQ_MID_Q);
   return {1.0 + alpha * d.a, -2.0 * d.cosine, 1.0 - alpha * d.a,
           1.0 + alpha / d.a, -2.0 * d.cosine, 1.0 - alpha / d.a};
 }
@@ -52,12 +53,12 @@ Coefficients shelf(float hz, float db, double side) {
 
 void Eq::configure(const EffectConfig& config) {
   for (std::size_t i = 0; i < eq::kCount; ++i) values_[i] = config.values[i];
-  const Coefficients designs[3] = {
+  const Coefficients designs[OMNI_EQ_BANDS] = {
       shelf(values_[eq::kLowHz], values_[eq::kLowDb], 1.0),
       peak(values_[eq::kMidHz], values_[eq::kMidDb]),
       shelf(values_[eq::kHighHz], values_[eq::kHighDb], -1.0),
   };
-  for (std::size_t i = 0; i < 3; ++i) {
+  for (std::size_t i = 0; i < OMNI_EQ_BANDS; ++i) {
     const Coefficients& c = designs[i];
     bands_[i] = {static_cast<float>(c.b0 / c.a0), static_cast<float>(c.b1 / c.a0),
                  static_cast<float>(c.b2 / c.a0), static_cast<float>(c.a1 / c.a0),

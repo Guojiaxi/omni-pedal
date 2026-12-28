@@ -3,7 +3,8 @@
 namespace omni {
 
 std::size_t Delay::frames_for(const EffectConfig& config) {
-  return static_cast<std::size_t>(config.values[delay::kTimeMs] * (kSampleRate / 1000.0F) + 0.5F);
+  constexpr float kFramesPerMs = OMNI_FRAMES_PER_MS;
+  return static_cast<std::size_t>(config.values[delay::kTimeMs] * kFramesPerMs + 0.5F);
 }
 
 void Delay::configure(const EffectConfig& config, DelayMemory memory) {

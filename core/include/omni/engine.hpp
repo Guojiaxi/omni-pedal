@@ -50,7 +50,7 @@ class Engine {
   void set_strength(float strength) { strength_.store(strength, std::memory_order_relaxed); }
 
   // Audio interrupt. `in` and `out` may be the same buffer. `frames` is at most
-  // kMaxBlockFrames.
+  // OMNI_MAX_BLOCK_FRAMES.
   void process(const float* in, float* out, std::size_t frames);
 
  private:
