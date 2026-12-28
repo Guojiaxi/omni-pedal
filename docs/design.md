@@ -1,6 +1,6 @@
 # Omni design
 
-**Status: draft, waiting for approval.** Terms in capitals are defined in [GLOSSARY.md](../GLOSSARY.md). Electronics are covered in [hardware-notes.md](hardware-notes.md).
+**Status: approved on 2026-12-28.** Terms in capitals are defined in [GLOSSARY.md](../GLOSSARY.md). Electronics are covered in [hardware-notes.md](hardware-notes.md).
 
 ## Goal
 
