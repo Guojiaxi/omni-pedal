@@ -91,7 +91,8 @@ The Platform supplies the cost of each Effect as a table. The Seed3's table is m
 
 ### Saving
 
-- Omni keeps two save slots, each with a checksum and a sequence number. It loads the newest valid Config at power-up, and always writes to the slot that does not hold it. Losing power during a save therefore leaves the previous Config intact.
+- Omni keeps two save slots, each with a checksum and a sequence number. It loads the newest undamaged one at power-up, and always writes to the other. Losing power during a save therefore leaves the previous Config intact.
+- If the newest saved Config no longer passes the checks, Omni says so. It does not fall back to the older one.
 - If a save fails, the new Config keeps playing and the reply says that it was not saved.
 - Saving runs in small steps that never block the main loop or the audio. The firmware does not run from the flash memory that it saves to. The chip's internal flash is only 128 KB ([Daisy bootloader guide](https://docs.daisy.audio/tutorials/_a7_Getting-Started-Daisy-Bootloader/)), so check the firmware's size early. If it outgrows that, it can be copied into internal memory at startup and run from there.
 
@@ -107,7 +108,7 @@ The Platform supplies the cost of each Effect as a table. The Seed3's table is m
 | Not saved | The Config is active, but saving failed | Active values |
 | Rejected | The Config is too large or failed a check, and nothing changed | The reason |
 | Damaged | The message failed its checksum or stalled for more than 1 second, and nothing changed | Which of the two |
-| Busy | Another Upload is still being handled, and nothing changed | |
+| Busy | Another Upload is still being handled, or Omni is still fading in the saved Config after power-up. Nothing changed | |
 | Status | The answer to `omni status` | See below |
 
 - **Status** contains the active Config's name and values, whether it is saved, whether Omni is Engaged or Bypassed, and whether 9 V is present. If there is no active Config, it says so and gives the reason.

@@ -29,6 +29,7 @@ Findings and decisions about the electronics so far. Prices and stock were check
 ## Links
 
 - The first Link is the Seed3's own USB-C port. Daisy warns that a connected computer can add USB noise, so compare the noise with USB unplugged and connected during the first audio tests.
+- The `omni` tool runs in WSL, which does not see USB devices plugged into Windows by default. Before the Seed3 arrives, choose between passing the device through (usbipd-win) and building `omni` for Windows.
 - Reserve a small connector with power, ground and two serial lines for plug-in modules, such as a wireless receiver.
 
 ## Parts estimate

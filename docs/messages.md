@@ -21,7 +21,7 @@ The start marker cannot appear in a Config, because `F5` and `F6` are not valid 
 | Type | Name | Direction | Contents |
 |---|---|---|---|
 | `01` | Upload | To Omni | The Config, as JSON |
-| `02` | Status request | To Omni | None |
+| `02` | Status request | To Omni | None. Omni ignores any it gets |
 | `81` | Saved | From Omni | Config record |
 | `82` | Not saved | From Omni | Config record |
 | `83` | Rejected | From Omni | Rejection |
@@ -56,6 +56,8 @@ A record is invalid if any field is out of range, a parameter count is wrong, or
 | Key length | 1 | 0 for none |
 | Key | Key length | The setting at fault |
 
+For reasons 1, 65 to 67 and 80, the effect is `FF`, the offset is 0 and there is no key.
+
 | Reason | Meaning |
 |---|---|
 | 1 | Larger than 4 KB |
@@ -82,5 +84,17 @@ A record is invalid if any field is out of range, a parameter count is wrong, or
 | Field | Bytes | Value |
 |---|---|---|
 | Flags | 1 | Bit 0: a Config is active. Bit 1: it is saved. Bit 2: Engaged. Bit 3: 9 V is present |
-| Why no Config | 1 | 0 if one is active. 1: none was ever saved. 2: the saved one is unreadable. 3: the saved one was rejected. 4: it was skipped after repeated resets |
+| Why no Config | 1 | 0 if one is active. 1: none was ever saved. 2: the saved one is unreadable. 3: the saved one was rejected. 4: it was skipped after repeated resets. If nothing was ever saved, this is always 1 |
 | Config record | | Only if a Config is active |
+
+## Save slot
+
+How Omni stores a Config. This never travels over a Link.
+
+| Field | Bytes | Value |
+|---|---|---|
+| Marker | 4 | `4F 4D 53 56` |
+| Sequence number | 4 | One more than the previous save. It may wrap around |
+| Length | 2 | Bytes in the Config record |
+| Config record | Length | |
+| Checksum | 4 | CRC-32 of everything from the sequence number to the end of the record |
