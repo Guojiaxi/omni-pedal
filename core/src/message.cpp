@@ -13,13 +13,7 @@ static_assert(sizeof kMarker == OMNI_MESSAGE_MARKER_BYTES, "the marker and its s
 static_assert(kMarker[0] != kMarker[1] && kMarker[0] != kMarker[2] && kMarker[0] != kMarker[3],
               "MessageReader needs a first byte that does not repeat");
 
-// Offsets into the header that follows the marker.
-constexpr std::size_t kVersionAt = 0;
-constexpr std::size_t kTypeAt = 1;
-constexpr std::size_t kIdAt = 2;
-constexpr std::size_t kLengthAt = 4;
 constexpr std::size_t kContentsAt = OMNI_MESSAGE_MARKER_BYTES + OMNI_MESSAGE_HEADER_BYTES;
-constexpr std::size_t kMaxLength = 0xFFFF;  // The most the length field holds.
 
 std::uint16_t half_at(const std::uint8_t* at) { return ByteReader(at, OMNI_HALF_BYTES).u16(); }
 
@@ -70,8 +64,9 @@ MessageReader::Event MessageReader::push(std::uint8_t byte, std::uint32_t now_ms
       header_[filled_++] = byte;
       crc_ = crc32(crc_, &byte, 1);
       if (filled_ < OMNI_MESSAGE_HEADER_BYTES) return Event::kNone;
-      const std::uint16_t length = half_at(header_ + kLengthAt);
-      message_ = {static_cast<MessageType>(header_[kTypeAt]), half_at(header_ + kIdAt), nullptr, 0};
+      const std::uint16_t length = half_at(header_ + OMNI_MESSAGE_LENGTH_AT);
+      message_ = {static_cast<MessageType>(header_[OMNI_MESSAGE_TYPE_AT]),
+                  half_at(header_ + OMNI_MESSAGE_ID_AT), nullptr, 0};
       filled_ = 0;
       if (length > OMNI_CONFIG_MAX_BYTES) {
         phase_ = Phase::kMarker;
@@ -102,7 +97,8 @@ MessageReader::Event MessageReader::push(std::uint8_t byte, std::uint32_t now_ms
         message_ = {MessageType::kUpload, message_.id, nullptr, 0};
         return Event::kBadChecksum;
       }
-      return header_[kVersionAt] == OMNI_PROTOCOL_VERSION ? Event::kMessage : Event::kUnsupported;
+      return header_[OMNI_MESSAGE_VERSION_AT] == OMNI_PROTOCOL_VERSION ? Event::kMessage
+                                                                       : Event::kUnsupported;
   }
   return Event::kNone;
 }
@@ -112,9 +108,9 @@ MessageReader::Event MessageReader::check_stall(std::uint32_t now_ms) {
   if (phase_ == Phase::kMarker || now_ms - last_byte_ms_ <= OMNI_MESSAGE_STALL_MS) {
     return Event::kNone;
   }
-  const bool has_id = phase_ != Phase::kHeader || filled_ >= kIdAt + OMNI_HALF_BYTES;
+  const bool has_id = phase_ != Phase::kHeader || filled_ >= OMNI_MESSAGE_ID_AT + OMNI_HALF_BYTES;
   message_ = {};
-  if (has_id) message_.id = half_at(header_ + kIdAt);
+  if (has_id) message_.id = half_at(header_ + OMNI_MESSAGE_ID_AT);
   phase_ = Phase::kMarker;
   filled_ = 0;
   return Event::kStalled;
@@ -122,7 +118,7 @@ MessageReader::Event MessageReader::check_stall(std::uint32_t now_ms) {
 
 std::size_t write_message(MessageType type, std::uint16_t id, const std::uint8_t* contents,
                           std::size_t size, std::uint8_t* out, std::size_t capacity) {
-  if (size > kMaxLength || capacity < OMNI_MESSAGE_OVERHEAD_BYTES + size) return 0;
+  if (size > OMNI_MESSAGE_MAX_LENGTH || capacity < OMNI_MESSAGE_OVERHEAD_BYTES + size) return 0;
   // First, and with memmove, because the contents may already be in place.
   if (size != 0) std::memmove(out + kContentsAt, contents, size);
 

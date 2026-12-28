@@ -230,6 +230,12 @@
 #define OMNI_MESSAGE_MARKER_BYTES 4
 #define OMNI_MESSAGE_HEADER_BYTES 6  // After the marker: version, type, ID, length.
 #define OMNI_MESSAGE_CRC_BYTES 4
+// Offsets into that header.
+#define OMNI_MESSAGE_VERSION_AT 0
+#define OMNI_MESSAGE_TYPE_AT 1
+#define OMNI_MESSAGE_ID_AT 2
+#define OMNI_MESSAGE_LENGTH_AT 4
+#define OMNI_MESSAGE_MAX_LENGTH 65535  // The most the length field holds.
 #define OMNI_MESSAGE_OVERHEAD_BYTES \
   (OMNI_MESSAGE_MARKER_BYTES + OMNI_MESSAGE_HEADER_BYTES + OMNI_MESSAGE_CRC_BYTES)
 #define OMNI_MESSAGE_STALL_MS 1000  // A message that pauses for longer is damaged.
@@ -276,7 +282,7 @@
 #define OMNI_PC_DEFAULT_LINK "build/omni-link"
 #define OMNI_PC_LINK_ENV "OMNI_LINK"
 #define OMNI_PC_DEFAULT_SAVE "build/omni-save.bin"
-#define OMNI_PC_MAX_UPLOAD_BYTES 65535  // The most a message's length field holds.
+#define OMNI_PC_MAX_UPLOAD_BYTES OMNI_MESSAGE_MAX_LENGTH
 #define OMNI_PC_REPLY_TIMEOUT_MS 5000
 #define OMNI_PC_WAIT_STEP_MS 10        // How often a wait looks at the clock.
 #define OMNI_PC_SAVE_STEP_BYTES 16     // What one step of a save writes.
