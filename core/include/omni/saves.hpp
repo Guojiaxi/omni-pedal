@@ -33,12 +33,14 @@ class SaveMemory {
 // the newest Config.
 class Saves {
  public:
-  enum class Found : std::uint8_t { kConfig, kNothing, kUnreadable };
+  // kRejected: a slot is complete, but its Config breaks a rule.
+  enum class Found : std::uint8_t { kConfig, kNothing, kUnreadable, kRejected };
 
   explicit Saves(SaveMemory& memory) : memory_(memory) {}
 
-  // At power-up, before the first save. kNothing if neither slot was ever
-  // written, kUnreadable if there is something but no slot is valid.
+  // At power-up, before the first save. Gives the newest valid Config. Without
+  // one: kNothing if neither slot was ever written, kRejected if a slot is
+  // complete but no Config in one passes the rules, and otherwise kUnreadable.
   Found load(Config& out);
 
   void start(const Config& config);
@@ -48,8 +50,8 @@ class Saves {
  private:
   SaveMemory& memory_;
   std::uint8_t slot_[OMNI_SAVE_SLOT_BYTES] = {};
-  std::uint32_t sequence_ = 0;  // Of the newest valid slot.
-  std::uint8_t newest_ = 0;
+  std::uint32_t sequence_ = 0;  // The latest that a complete slot holds.
+  std::uint8_t newest_ = 1;     // The slot that the next save leaves alone.
 };
 
 }  // namespace omni
