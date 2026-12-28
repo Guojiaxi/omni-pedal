@@ -15,7 +15,6 @@ namespace omni {
 class Link {
  public:
   Link() = default;
-  virtual ~Link() = default;
   Link(const Link&) = delete;
   Link& operator=(const Link&) = delete;
 
@@ -23,6 +22,9 @@ class Link {
   virtual std::size_t read(std::uint8_t* out, std::size_t capacity) = 0;
   // Returns how many bytes were accepted, which may be fewer than `size`.
   virtual std::size_t write(const std::uint8_t* data, std::size_t size) = 0;
+
+ protected:
+  ~Link() = default;  // Not virtual, as for SaveMemory.
 };
 
 // What the Platform knows about the pedal's front panel and power.

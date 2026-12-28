@@ -137,8 +137,10 @@ class Parser {
     if (at('"') || at('{') || at('[') || at('-') || at_digit()) {
       return fail(ConfigError::kWrongType, pos_);
     }
+    std::string_view rest = text_;
+    rest.remove_prefix(pos_);  // Unlike substr(pos_), this cannot throw.
     for (const std::string_view literal : {"true", "false", "null"}) {
-      if (text_.substr(pos_, literal.size()) == literal) {
+      if (rest.substr(0, literal.size()) == literal) {
         return fail(ConfigError::kWrongType, pos_);
       }
     }

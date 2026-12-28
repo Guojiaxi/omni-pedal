@@ -15,7 +15,6 @@ class SaveMemory {
   enum class Progress : std::uint8_t { kWorking, kDone, kFailed };
 
   SaveMemory() = default;
-  virtual ~SaveMemory() = default;
   SaveMemory(const SaveMemory&) = delete;
   SaveMemory& operator=(const SaveMemory&) = delete;
 
@@ -26,6 +25,11 @@ class SaveMemory {
   virtual void start_write(std::size_t slot, const std::uint8_t* data, std::size_t size) = 0;
   // Does one small step of the write.
   virtual Progress continue_write() = 0;
+
+ protected:
+  // Not virtual: that would link the heap into the firmware, to delete an
+  // object that nobody deletes.
+  ~SaveMemory() = default;
 };
 
 // Keeps the last Config through power loss, at any moment. A slot counts only

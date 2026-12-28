@@ -78,7 +78,7 @@ class FileMemory final : public omni::SaveMemory {
  public:
   explicit FileMemory(const Options& options)
       : path_(options.save), fail_(options.fail_saves), slow_ms_(options.slow_ms) {}
-  ~FileMemory() override { close(); }
+  ~FileMemory() { close(); }
   FileMemory(const FileMemory&) = delete;
   FileMemory& operator=(const FileMemory&) = delete;
 
@@ -179,7 +179,7 @@ class Port final : public omni::Link {
   explicit Port(const std::uint32_t& now_ms) : now_ms_(now_ms) {}
   Port(const Port&) = delete;
   Port& operator=(const Port&) = delete;
-  ~Port() override {
+  ~Port() {
     // Only if it is still ours: another omni-sim may have replaced it.
     if (!path_.empty() && target_of(path_) == device_) unlink(path_.c_str());
     if (held_ >= 0) ::close(held_);

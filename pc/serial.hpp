@@ -13,7 +13,7 @@ namespace omni::pc {
 class SerialLink final : public omni::Link {
  public:
   SerialLink() = default;
-  ~SerialLink() override;
+  ~SerialLink();
   SerialLink(const SerialLink&) = delete;
   SerialLink& operator=(const SerialLink&) = delete;
 
