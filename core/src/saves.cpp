@@ -49,46 +49,30 @@ bool newer(std::uint32_t a, std::uint32_t b) { return a != b && a - b < OMNI_SAV
 }  // namespace
 
 Saves::Found Saves::load(Config& out) {
-  Config config = {};
   bool written = false;
-  bool any_intact = false;
-  bool any_valid = false;
-  std::uint32_t last_sequence = 0;  // Of all intact slots.
-  std::uint32_t valid_sequence = 0;
-  std::uint8_t intact_slot = 1;  // So that a first save goes to slot 0.
-  std::uint8_t valid_slot = 0;
-
+  bool found = false;
+  sequence_ = 0;
+  newest_ = 1;  // So that a first save goes to slot 0.
   for (std::uint8_t at = 0; at < OMNI_SAVE_SLOTS; ++at) {
-    if (!memory_.read(at, slot_, sizeof slot_)) {
-      written = true;
-      continue;
-    }
-    if (never_written(slot_, sizeof slot_)) continue;
+    const bool readable = memory_.read(at, slot_, sizeof slot_);
+    if (readable && never_written(slot_, sizeof slot_)) continue;
     written = true;
     Slot slot = {};
-    if (!intact(slot_, sizeof slot_, slot)) continue;
-    if (!any_intact || newer(slot.sequence, last_sequence)) {
-      last_sequence = slot.sequence;
-      intact_slot = at;
+    if (!readable || !intact(slot_, sizeof slot_, slot)) continue;
+    if (!found || newer(slot.sequence, sequence_)) {
+      sequence_ = slot.sequence;
+      newest_ = at;
     }
-    any_intact = true;
-    if (any_valid && !newer(slot.sequence, valid_sequence)) continue;
-    // Writes `config` only if the record passes today's rules.
-    if (read_record(slot.record, slot.size, config)) {
-      any_valid = true;
-      valid_sequence = slot.sequence;
-      valid_slot = at;
-    }
+    found = true;
   }
+  if (!found) return written ? Found::kUnreadable : Found::kNothing;
 
-  sequence_ = last_sequence;
-  newest_ = any_valid ? valid_slot : intact_slot;
-  if (any_valid) {
-    out = config;
-    return Found::kConfig;
+  Slot slot = {};
+  if (!memory_.read(newest_, slot_, sizeof slot_) || !intact(slot_, sizeof slot_, slot)) {
+    return Found::kUnreadable;
   }
-  if (any_intact) return Found::kRejected;
-  return written ? Found::kUnreadable : Found::kNothing;
+  // Checks the record against today's rules, which may differ from those it was saved under.
+  return read_record(slot.record, slot.size, out) ? Found::kConfig : Found::kRejected;
 }
 
 void Saves::start(const Config& config) {

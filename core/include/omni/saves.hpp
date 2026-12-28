@@ -33,14 +33,14 @@ class SaveMemory {
 // the newest Config.
 class Saves {
  public:
-  // kRejected: a slot is complete, but its Config breaks a rule.
+  // kRejected: the newest slot is complete, but its Config breaks a rule.
   enum class Found : std::uint8_t { kConfig, kNothing, kUnreadable, kRejected };
 
   explicit Saves(SaveMemory& memory) : memory_(memory) {}
 
-  // At power-up, before the first save. Gives the newest valid Config. Without
-  // one: kNothing if neither slot was ever written, kRejected if a slot is
-  // complete but no Config in one passes the rules, and otherwise kUnreadable.
+  // At power-up, before the first save. Gives the newest complete Config, and
+  // never an older one in its place. kNothing if neither slot was ever written,
+  // kUnreadable if there is something but no slot is complete.
   Found load(Config& out);
 
   void start(const Config& config);

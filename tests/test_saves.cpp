@@ -198,12 +198,11 @@ TEST(a_config_that_breaks_a_rule_is_not_loaded) {
   FakeMemory memory;
   memory.slots[0] = slot_with(7, record);
   CHECK(load(memory) == "(rejected)");
-  // An older Config that still passes is the newest valid one.
+  // The player is told, instead of getting an older Config without asking.
   memory.slots[1] = slot_with(6, record_of("older"));
-  CHECK(load(memory) == "older");
-  // A save replaces the one that cannot be used, and is then the newest.
+  CHECK(load(memory) == "(rejected)");
   cut_save(memory, "lost", 8, false);
-  CHECK(load(memory) == "older");
+  CHECK(load(memory) == "(rejected)");
   save(memory, "fresh");
   CHECK(load(memory) == "fresh");
 }
