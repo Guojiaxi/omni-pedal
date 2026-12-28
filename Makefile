@@ -1,0 +1,77 @@
+CXX ?= g++
+PYTHON ?= python3
+BUILD := build
+
+WARN := -Wall -Wextra -Wconversion -Wdouble-promotion -Wshadow -Werror
+CORE_FLAGS := -std=c++17 -fno-exceptions -fno-rtti $(WARN) -Icore/include
+HOST_FLAGS := -std=c++17 -Wall -Wextra -Wshadow -Werror -Icore/include -I. -pthread
+SAN := -fsanitize=address,undefined -fsanitize=float-cast-overflow -fno-sanitize-recover=all -g -O1
+TSAN := -fsanitize=thread -g -O1
+
+CORE_SRC := $(wildcard core/src/*.cpp)
+PC_LIB_SRC := $(filter-out pc/render.cpp,$(wildcard pc/*.cpp))
+TEST_SRC := $(filter-out tests/fuzz_config.cpp,$(wildcard tests/*.cpp))
+HEADERS := $(wildcard core/include/omni/*.hpp pc/*.hpp tests/*.hpp)
+
+FUZZ_ITERS ?= 5000000
+FUZZ_SEED ?= 1
+
+LIB := $(BUILD)/libomni.a
+CORE_OBJ := $(CORE_SRC:core/src/%.cpp=$(BUILD)/core/%.o)
+
+.PHONY: all test check-symbols sanitize tsan fuzz size clean
+
+all: $(LIB) $(BUILD)/tests $(if $(wildcard pc/render.cpp),$(BUILD)/omni-render)
+
+$(BUILD)/core/%.o: core/src/%.cpp $(HEADERS)
+	@mkdir -p $(@D)
+	$(CXX) $(CORE_FLAGS) -O2 -c $< -o $@
+
+$(LIB): $(CORE_OBJ)
+	rm -f $@
+	ar rcs $@ $^
+
+$(BUILD)/tests: $(TEST_SRC) $(PC_LIB_SRC) $(LIB) $(HEADERS)
+	$(CXX) $(HOST_FLAGS) -O2 $(TEST_SRC) $(PC_LIB_SRC) $(LIB) -o $@
+
+$(BUILD)/omni-render: pc/render.cpp $(PC_LIB_SRC) $(LIB) $(HEADERS)
+	$(CXX) $(HOST_FLAGS) -O2 pc/render.cpp $(PC_LIB_SRC) $(LIB) -o $@
+
+# The pedal's core may not allocate, parse numbers through libc or use stdio.
+BANNED := \b(malloc|calloc|realloc|free|aligned_alloc)\b|operator (new|delete)|\bstrto(d|f|ld)\b|\batof\b|printf|scanf|ios_base|basic_(i|o|io)stream|std::(cin|cout|cerr|clog)
+
+check-symbols: $(LIB)
+	@nm -C -u $(LIB) > $(BUILD)/undefined-symbols.txt
+	@if grep -E '$(BANNED)' $(BUILD)/undefined-symbols.txt; then \
+	  echo "core references a banned symbol"; exit 1; fi
+	@echo "core symbols: no allocation, strtod, printf or iostream"
+
+test: $(BUILD)/tests check-symbols
+	$(BUILD)/tests
+
+$(BUILD)/san/tests: $(TEST_SRC) $(PC_LIB_SRC) $(CORE_SRC) $(HEADERS)
+	@mkdir -p $(@D)
+	$(CXX) $(HOST_FLAGS) $(SAN) $(TEST_SRC) $(PC_LIB_SRC) $(CORE_SRC) -o $@
+
+$(BUILD)/san/fuzz_config: tests/fuzz_config.cpp $(CORE_SRC) $(HEADERS)
+	@mkdir -p $(@D)
+	$(CXX) $(HOST_FLAGS) $(SAN) tests/fuzz_config.cpp $(CORE_SRC) -o $@
+
+sanitize: $(BUILD)/san/tests $(BUILD)/san/fuzz_config
+	$(BUILD)/san/tests
+	$(BUILD)/san/fuzz_config 200000 $(FUZZ_SEED)
+
+fuzz: $(BUILD)/san/fuzz_config
+	$(BUILD)/san/fuzz_config $(FUZZ_ITERS) $(FUZZ_SEED)
+
+# setarch -R: ThreadSanitizer cannot map its shadow memory under WSL's address randomisation.
+tsan: $(TEST_SRC) $(PC_LIB_SRC) $(CORE_SRC) $(HEADERS)
+	@mkdir -p $(BUILD)/tsan
+	$(CXX) $(HOST_FLAGS) $(TSAN) $(TEST_SRC) $(PC_LIB_SRC) $(CORE_SRC) -o $(BUILD)/tsan/tests
+	setarch -R $(BUILD)/tsan/tests
+
+size: $(LIB)
+	size -t $(LIB)
+
+clean:
+	rm -rf $(BUILD)
