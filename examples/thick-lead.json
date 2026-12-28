@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "Thick lead",
+  "layout": "standard",
+  "effects": [
+    { "type": "eq", "limit_db": 9, "low_hz": 150, "low_db": -6, "mid_hz": 900, "mid_db": 6, "high_hz": 4000, "high_db": -2 },
+    { "type": "drive", "gain": 0.9, "tone": 0.5, "level_db": -9 },
+    { "type": "delay", "time_ms": 420, "feedback": 0.45, "mix": 0.3 }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "Crunchy echo",
+  "layout": "standard",
+  "effects": [
+    { "type": "drive", "gain": 0.7, "tone": 0.4, "level_db": -6 },
+    { "type": "eq", "limit_db": 12, "low_hz": 100, "low_db": -3, "mid_hz": 800, "mid_db": 4, "high_hz": 5000, "high_db": 2 },
+    { "type": "delay", "time_ms": 350, "feedback": 0.3, "mix": 0.4 }
+  ]
+}
