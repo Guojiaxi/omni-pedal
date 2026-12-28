@@ -49,7 +49,7 @@ Omni rejects a faulty Config and never corrects it. A Config is faulty if any of
 - `name` is not 1 to 32 printable ASCII characters.
 - `layout` is not the name of a Layout that Omni has.
 - `effects` is empty, or has more than 8 entries.
-- A number is outside its range.
+- A number is outside its range. Numbers are first rounded to about 7 significant digits, so 1.00000001 counts as 1.
 
 Names of keys, Layouts and Effects are case-sensitive. The same Effect can appear more than once.
 
@@ -133,6 +133,7 @@ The cap is fixed in the firmware. No Config, parameter or knob can raise it.
 
 - **Average cap:** the average level, measured over about 50 ms, may be at most 6 dB above a hard-played clean instrument. Distorted or boosted sound is louder than clean sound with the same peak, so a peak cap alone is not enough.
 - **Peak cap:** a separate cap acts at once on sudden bursts, which the average cap is too slow to catch.
+- **Growing sound:** high feedback makes a held note grow for about a second, and one average cap stays slightly behind it. The average cap therefore runs twice, and the second pass catches what the first lets through.
 - **Position:** both caps come last, after the Strength blend and any crossfade. They do not look ahead, because that would add latency.
 - **Setting the values:** the level of a hard-played clean instrument is measured on the breadboard. Until then, the caps use cautious placeholders. They may be lowered freely after that, but raising them needs the player's explicit agreement.
 
@@ -181,7 +182,7 @@ Tests 1 and 5 use the most expensive Config that the Fit check allows.
 1. **Latency** from input to output is under 5 ms.
 2. **Changing Configs** while playing causes no gap, pop or dropout:
    - On the PC with digital silence, the output peak stays below -60 dBFS during the change.
-   - On the PC with a steady note, no sample-to-sample jump is larger than the biggest jump that either Config produces alone, plus the crossfade's own slope. That slope is the largest difference between the two outputs, divided by the crossfade length in samples.
+   - On the PC with a steady note, no sample-to-sample jump is larger than the biggest jump that either Config produces alone, plus the crossfade's own slope. That slope is the largest difference between the two chains being crossfaded, divided by the crossfade length in samples. The new chain starts empty.
    - On the Seed3 with a silent input, the peak during the change is no higher than the peak in a longer noise recording of both Configs, plus a margin set after the first measurement.
 3. **Bad Configs**, whether broken or oversized, are rejected with a reason, and the sound does not change.
 4. **Power loss** leaves the instrument passing through to the output.
@@ -192,7 +193,7 @@ Tests 1 and 5 use the most expensive Config that the Fit check allows.
 9. **Strength at zero** differs from the clean sound by less than -80 dB on the PC, after matching its delay. The test sound stays below the loudness cap.
 10. **Loudness cap:** use the loudest allowed Config with the strongest accepted input, including a sudden Upload from the quietest Config to the loudest. Test on the PC and at the output jack.
    - The peak never exceeds its cap.
-   - The average exceeds its cap for no more than 100 ms after a sudden change.
+   - The average exceeds its cap for no more than 100 ms at a time, including while echoes build up.
 11. **Relay click:** the threshold is set after the first measurement.
 
 The Seed3 measures its own latency by feeding its output into its spare input. An oscilloscope can confirm it.
