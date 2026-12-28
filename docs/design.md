@@ -94,7 +94,7 @@ The Platform supplies the cost of each Effect as a table. The Seed3's table is m
 - Omni keeps two save slots, each with a checksum and a sequence number. It loads the newest undamaged one at power-up, and always writes to the other. Losing power during a save therefore leaves the previous Config intact.
 - If the newest saved Config no longer passes the checks, Omni says so. It does not fall back to the older one.
 - If a save fails, the new Config keeps playing and the reply says that it was not saved.
-- Saving runs in small steps that never block the main loop or the audio. The firmware does not run from the flash memory that it saves to. The chip's internal flash is only 128 KB ([Daisy bootloader guide](https://docs.daisy.audio/tutorials/_a7_Getting-Started-Daisy-Bootloader/)), so check the firmware's size early. If it outgrows that, it can be copied into internal memory at startup and run from there.
+- Saving runs in small steps that never block the main loop or the audio. The firmware does not run from the flash memory that it saves to. The chip's internal flash is only 128 KB ([Daisy bootloader guide](https://docs.daisy.audio/tutorials/_a7_Getting-Started-Daisy-Bootloader/)), so check the firmware's size early. The core takes about 31 KB of it with the library code that it needs, before Daisy's own library. If it outgrows that, it can be copied into internal memory at startup and run from there.
 
 ## Messages
 
@@ -164,7 +164,7 @@ Omni checks that every Layout has a gesture that switches between Engaged and By
 
 The code has two parts, so that nearly all of it can be built and tested without the Seed3.
 
-- **Core:** Effects, chain, Config parser, checks, crossfade, Layouts and message handling. It is standard C++ with no Daisy, Windows or Linux code. It uses fixed amounts of memory and makes no assumptions about the processor.
+- **Core:** Effects, chain, Config parser, checks, crossfade, Layouts and message handling. It is standard C++ with no Daisy, Windows or Linux code. It uses fixed amounts of memory and makes no assumptions about the processor. Linking it must not bring in the heap, which `make arm` checks.
 - **Platform:** thin adapters for audio, storage, clock, watchdog, screen, controls, processor costs and each Link. There is one set for the PC and one for the Seed3.
 
 ## Testing before the hardware arrives
@@ -172,7 +172,7 @@ The code has two parts, so that nearly all of it can be built and tested without
 Passing on a PC does not prove that the code works on the Seed3, so there are three layers:
 
 1. **On the PC:** run each Effect and whole chains on recorded guitar files, with memory and undefined-behaviour checks turned on.
-2. **On an emulated Arm chip:** compile the same tests for the Seed3's processor family (Cortex-M7) and run them in an emulator. This catches differences between processors, but it cannot measure speed.
+2. **On an emulated Arm chip:** compile the same tests for the Seed3's processor family (Cortex-M7) and run them in an emulator. The sound must also match the PC exactly, apart from the rounding of fused multiply-add. This catches differences between processors, but it cannot measure speed.
 3. **On the Seed3:** measure what only real hardware can show: speed, latency, noise and switching pops.
 
 **The Config parser must not crash on any input.** It has fixed limits on size and nesting, and uses no recursion or dynamic memory. It is tested with a fuzzer, which feeds it huge numbers of malformed inputs. Fuzzing is strong evidence rather than proof, so we will also try a model checker, which can prove the absence of memory errors for inputs up to a set size.

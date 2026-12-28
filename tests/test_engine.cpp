@@ -336,6 +336,7 @@ TEST(cap_releases_to_bit_identical_sound) {
   CHECK(std::equal(out.end() - 48000, out.end(), soft.end() - 48000));
 }
 
+#ifndef OMNI_NO_THREADS
 TEST(load_and_process_on_two_threads) {
   const Config configs[] = {
       config_of(drive_json("0.5", "0.5", "0") + "," + kDelayJson),
@@ -369,11 +370,15 @@ TEST(load_and_process_on_two_threads) {
   audio.join();
   CHECK(!bad.load());
 }
+#endif
 
 TEST(memory_report) {
   Config config = config_of(drive_json("0.7", "0.4", "-6") + "," + kEqJson + "," + kDelayJson);
+  // The Arm C library's printf does not know %zu.
+  const auto count = [](std::size_t size) { return static_cast<unsigned long>(size); };
   std::printf(
-      "sizeof(Config) %zu, sizeof(Engine) %zu, sizeof(Chain) %zu; delay memory for the design "
-      "example: %zu floats per chain\n",
-      sizeof(Config), sizeof(omni::Engine), sizeof(omni::Chain), omni::Chain::delay_frames(config));
+      "sizeof(Config) %lu, sizeof(Engine) %lu, sizeof(Chain) %lu; delay memory for the design "
+      "example: %lu floats per chain\n",
+      count(sizeof(Config)), count(sizeof(omni::Engine)), count(sizeof(omni::Chain)),
+      count(omni::Chain::delay_frames(config)));
 }

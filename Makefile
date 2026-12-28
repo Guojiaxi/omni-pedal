@@ -29,9 +29,9 @@ TIDY := .tools/clang_tidy/data/bin/clang-tidy
 FORMAT := .tools/clang_format/data/bin/clang-format
 LINT_SRC := $(CORE_SRC) $(wildcard pc/*.cpp tests/*.cpp)
 # drive_fir.hpp is generated.
-FORMAT_SRC := $(LINT_SRC) $(filter-out %/drive_fir.hpp,$(HEADERS))
+FORMAT_SRC := $(LINT_SRC) $(wildcard tests/arm/*.cpp) $(filter-out %/drive_fir.hpp,$(HEADERS))
 
-.PHONY: all test e2e check check-symbols sanitize tsan fuzz lint lint-tools format hooks size clean
+.PHONY: all test arm e2e check check-symbols sanitize tsan fuzz lint lint-tools format hooks size clean
 
 PROGRAMS := $(BUILD)/omni-render $(BUILD)/omni $(BUILD)/omni-sim
 
@@ -58,16 +58,86 @@ $(BUILD)/omni-sim: pc/omni_sim.cpp $(PC_LIB_SRC) $(LIB) $(HEADERS)
 	$(CXX) $(HOST_FLAGS) -O2 pc/omni_sim.cpp $(PC_LIB_SRC) $(LIB) -o $@
 
 # The pedal's core may not allocate, parse numbers through libc or use stdio.
-BANNED := \b(malloc|calloc|realloc|free|aligned_alloc)\b|operator (new|delete)|\bstrto(d|f|ld)\b|\batof\b|printf|scanf|ios_base|basic_(i|o|io)stream|std::(cin|cout|cerr|clog)
+BANNED := std::__throw|\b(malloc|calloc|realloc|free|aligned_alloc)\b|operator (new|delete)|\bstrto(d|f|ld)\b|\batof\b|printf|scanf|ios_base|basic_(i|o|io)stream|std::(cin|cout|cerr|clog)
 
 check-symbols: $(LIB)
 	@nm -C -u $(LIB) > $(BUILD)/undefined-symbols.txt
 	@if grep -E '$(BANNED)' $(BUILD)/undefined-symbols.txt; then \
 	  echo "core references a banned symbol"; exit 1; fi
-	@echo "core symbols: no allocation, strtod, printf or iostream"
+	@echo "core symbols: no allocation, exceptions, strtod, printf or iostream"
 
 test: $(BUILD)/tests check-symbols
 	$(BUILD)/tests
+
+# The same tests on an emulated Cortex-M7, the Seed3's kind of processor. This
+# catches differences between processors, but says nothing about speed.
+ARM := arm-none-eabi-
+ARM_CPU := -mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard
+ARM_CORE_OBJ := $(CORE_SRC:core/src/%.cpp=$(BUILD)/arm/core/%.o)
+ARM_FLAGS := -std=c++17 $(ARM_CPU) -O2 -ffunction-sections -fdata-sections -Wall -Wextra \
+	-Icore/include -I. -DOMNI_NO_THREADS
+ARM_LINK := $(ARM_CPU) -nostartfiles --specs=rdimon.specs -T tests/arm/mps2_an500.ld \
+	-Wl,--gc-sections
+ARM_RUN := qemu-system-arm -M mps2-an500 -nographic -semihosting-config enable=on,target=native \
+	-kernel
+ARM_TEST_SRC := $(filter-out tests/test_wav.cpp,$(TEST_SRC))
+
+$(BUILD)/arm/core/%.o: core/src/%.cpp $(HEADERS)
+	@mkdir -p $(@D)
+	$(ARM)g++ $(CORE_FLAGS) $(ARM_CPU) -O2 -ffunction-sections -fdata-sections -c $< -o $@
+
+$(BUILD)/arm/libomni.a: $(ARM_CORE_OBJ)
+	rm -f $@
+	$(ARM)ar rcs $@ $^
+
+ARM_PARTS := tests/arm/startup.cpp tests/arm/mps2_an500.ld $(BUILD)/arm/libomni.a $(HEADERS)
+
+$(BUILD)/arm/tests.elf: $(ARM_TEST_SRC) $(ARM_PARTS)
+	$(ARM)g++ $(ARM_FLAGS) $(ARM_TEST_SRC) tests/arm/startup.cpp $(BUILD)/arm/libomni.a $(ARM_LINK) -o $@
+
+ARM_SOUND_SRC := tests/arm/sound.cpp pc/wav.cpp tests/arm/startup.cpp
+
+$(BUILD)/arm/sound.elf: $(ARM_SOUND_SRC) $(ARM_PARTS)
+	$(ARM)g++ $(ARM_FLAGS) -DOMNI_SOUND_FILE='"$(BUILD)/arm/sound-arm.f32"' $(ARM_SOUND_SRC) \
+	  $(BUILD)/arm/libomni.a $(ARM_LINK) -o $@
+
+# Without fused multiply-add, Arm must match the PC exactly.
+$(BUILD)/arm/sound-exact.elf: $(ARM_SOUND_SRC) $(CORE_SRC) $(ARM_PARTS)
+	$(ARM)g++ $(ARM_FLAGS) -ffp-contract=off -DOMNI_SOUND_FILE='"$(BUILD)/arm/sound-exact.f32"' \
+	  $(ARM_SOUND_SRC) $(CORE_SRC) $(ARM_LINK) -o $@
+
+$(BUILD)/arm/sound-pc: tests/arm/sound.cpp pc/wav.cpp $(LIB) $(HEADERS)
+	@mkdir -p $(@D)
+	$(CXX) $(HOST_FLAGS) -O2 -DOMNI_SOUND_FILE='"$(BUILD)/arm/sound-pc.f32"' tests/arm/sound.cpp \
+	  pc/wav.cpp $(LIB) -o $@
+
+$(BUILD)/arm/measure.elf: tests/arm/measure.cpp $(ARM_PARTS)
+	$(ARM)g++ $(ARM_FLAGS) tests/arm/measure.cpp tests/arm/startup.cpp $(BUILD)/arm/libomni.a \
+	  $(ARM_LINK) -o $@
+
+# Linked as firmware would be, so that whatever the core needs from the C and C++
+# libraries is included.
+$(BUILD)/arm/firmware.elf: tests/arm/firmware.cpp $(BUILD)/arm/libomni.a $(HEADERS)
+	$(ARM)g++ $(ARM_FLAGS) -fno-exceptions -fno-rtti -fno-threadsafe-statics tests/arm/firmware.cpp \
+	  $(BUILD)/arm/libomni.a $(ARM_CPU) -nostartfiles -Wl,-e,main -Wl,--gc-sections \
+	  --specs=nano.specs --specs=nosys.specs -Wl,--defsym=__dso_handle=0 -o $@
+
+$(BUILD)/riff.wav: tools/make_riff.py
+	$(PYTHON) tools/make_riff.py $@
+
+arm: $(BUILD)/arm/tests.elf $(BUILD)/arm/sound.elf $(BUILD)/arm/sound-exact.elf $(BUILD)/arm/sound-pc $(BUILD)/arm/measure.elf \
+		$(BUILD)/arm/firmware.elf $(BUILD)/riff.wav
+	$(ARM_RUN) $(BUILD)/arm/tests.elf
+	$(BUILD)/arm/sound-pc
+	$(ARM_RUN) $(BUILD)/arm/sound-exact.elf
+	$(ARM_RUN) $(BUILD)/arm/sound.elf
+	$(PYTHON) tests/arm/compare.py $(BUILD)/arm/sound-pc.f32 $(BUILD)/arm/sound-exact.f32 \
+	  $(BUILD)/arm/sound-arm.f32
+	$(ARM_RUN) $(BUILD)/arm/measure.elf
+	@$(ARM)size $(BUILD)/arm/firmware.elf | awk 'END { print "firmware: " $$1 + $$2 " bytes of flash, with library code" }'
+	@if $(ARM)nm -C $(BUILD)/arm/firmware.elf | grep -E 'malloc|_sbrk|operator (new|delete)'; then \
+	  echo "firmware: the heap was linked in"; exit 1; fi
+	@echo "firmware: no heap"
 
 # omni against omni-sim, as a user would run them.
 e2e: $(PROGRAMS)
@@ -122,7 +192,7 @@ hooks:
 	git config core.hooksPath .githooks
 
 # Everything to pass before a commit.
-check: lint test sanitize e2e
+check: lint test sanitize e2e arm
 
 size: $(LIB)
 	size -t $(LIB)

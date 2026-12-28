@@ -13,6 +13,7 @@ make sanitize   # tests and a short fuzz run under AddressSanitizer and UBSan
 make fuzz       # 5 million inputs for each of the two fuzzers, both at once
 make e2e        # omni against omni-sim
 make tsan       # tests under ThreadSanitizer
+make arm        # tests on an emulated Arm chip, and the size of the firmware
 make size       # size of the core
 make lint       # check the code against the coding standard
 make format     # rewrite the layout to match it
@@ -20,6 +21,21 @@ make hooks      # run lint before every commit, once per clone
 make check      # lint, test, sanitize and e2e: run this before a commit
 make clean
 ```
+
+## Emulated Arm chip
+
+`make arm` runs on QEMU's mps2-an500 board, which has a Cortex-M7 like the Seed3. It needs these packages:
+
+```sh
+sudo apt-get install -y gcc-arm-none-eabi libstdc++-arm-none-eabi-newlib qemu-system-arm
+```
+
+- **Tests:** every test except the WAV files and the one that needs threads.
+- **Sound:** a riff through the examples must match the PC exactly, sample for sample, without fused multiply-add. With it, as on the pedal, the rounding differs slightly.
+- **Size:** the flash that the core and its library code take, the size of each main object, and the deepest stack.
+- **Heap:** the check fails if linking the core brings in `malloc`.
+
+It says nothing about speed, because the emulator does not run at the chip's pace.
 
 ## Coding standard
 
