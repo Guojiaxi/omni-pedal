@@ -9,8 +9,8 @@
 #include <vector>
 
 #include "omni/message.hpp"
-#include "pc/report.hpp"
-#include "pc/serial.hpp"
+#include "report.hpp"
+#include "serial.hpp"
 
 namespace {
 
